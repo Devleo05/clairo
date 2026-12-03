@@ -76,7 +76,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/mock-input-documents` | `feat: add synthetic multimodal input fixtures` (`f3c0e6a`) | Yes | #15 open | Three synthetic inputs, generator, and fixture tests |
 | 2026-12-04 | `feature/mock-input-documents` | `fix: make generated MRI fixture deterministic` (`a37e4bf`) | Yes | #15 open | PDF bytes remain stable across regeneration |
 | 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` (`d7463e5`) | Yes | #16 open (stacked on #15) | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
-| 2026-12-04 | `feature/structured-extraction` | `feat: structure extracted document fields` | Not yet | Pending | Typed provenance records and deterministic fixture parser; full runner 33 passed, 1 skipped, 0 failed |
+| 2026-12-04 | `feature/structured-extraction` | `feat: structure extracted document fields` (`6ca048c`) | Yes | #17 open (stacked on #16) | Typed provenance records and deterministic fixture parser; full runner 33 passed, 1 skipped, 0 failed |
 
 ## 6. Test status
 
