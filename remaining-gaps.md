@@ -10,9 +10,8 @@ This summary reflects the current repository code and checks on 2026-12-04. Gene
 
 ## Still open
 
-- The current main-branch extraction service validates/classifies uploads and checks configured CPT references; it does not perform OCR or structured field extraction from these generated files.
-- There is no upload-to-case workflow that uses extracted document facts. Source provenance, confidence, mismatch handling, and resumable review for those facts remain to be implemented.
-- Tesseract is unavailable in this environment, so real image OCR was not exercised. Scanned-PDF OCR is also not implemented in the current extraction service.
+- The current feature branch implements searchable PDF text extraction and image/scanned-PDF OCR using Tesseract, with source/page metadata, confidence, bounded retry, and explicit error/unavailable/review states. These paths are unit-tested; real OCR output was not exercised because the Tesseract executable is unavailable in this environment.
+- Structured field extraction and upload-to-case integration are not implemented. Source provenance at the extracted-field level, mismatch handling, and resumable review for those fields remain open.
 - Pre-authorization drafts are text; downloadable PDF rendering remains open.
 - The dashboard does not yet show the requested visual cost-flow diagram.
 - Audio output is a transcript; synthesized audio remains open.
