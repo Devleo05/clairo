@@ -51,7 +51,7 @@ Branch names follow `context.md` §25. Phases follow §28.
 | 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | VERIFIED | `outputs.py` (`build_preauth_letter_text`), `/letters/{insurer}` | PDF rendering |
 | 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
 | 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
-| 10 | Integration, security review, demo | `feature/integration-demo` | NOT STARTED | — | — |
+| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | `test_e2e_integration.py` (12/12 backend tests passing), `tsc --noEmit` passing | — |
 
 ## 4. Open decisions (from `context.md` §27.3)
 
