@@ -1,69 +1,269 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import { useState } from "react";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
+
+function formatINR(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined) return "Cannot be determined";
+  const rupees = Math.round(paise / 100);
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(rupees);
+}
+
+interface CaseState {
+  case_id: string;
+  status: string;
+  current_node: string;
+  calculations: Array<Record<string, any>>;
+  cob_decisions: Array<Record<string, any>>;
+  preauth: Array<Record<string, any>>;
+  human_checkpoints: Array<Record<string, any>>;
+  audit: Array<{ ts: string; node: string; event_type: string; details: string }>;
+}
+
+export default function DashboardPage() {
+  const [caseState, setCaseState] = useState<CaseState | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [simLowConf, setSimLowConf] = useState(false);
+  const [simMismatch, setSimMismatch] = useState(false);
+
+  async function runScenario() {
+    setLoading(true);
+    setError(null);
+    try {
+      const createRes = await fetch(`${API_BASE}/api/cases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_query: "Dual coverage surgery and PT claim for Aarav and Priya Sen",
+        }),
+      });
+      if (!createRes.ok) throw new Error("Failed to create case");
+      const { case_id } = await createRes.json();
+
+      const params = new URLSearchParams({
+        simulate_low_confidence: String(simLowConf),
+        simulate_total_mismatch: String(simMismatch),
+      });
+      const runRes = await fetch(`${API_BASE}/api/cases/${case_id}/run?${params}`, {
+        method: "POST",
+      });
+      if (!runRes.ok) throw new Error("Failed to run case workflow");
+      setCaseState(await runRes.json());
+    } catch (err: any) {
+      setError(err.message || "Unexpected error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resolveCheckpoint(checkpointId: string) {
+    if (!caseState) return;
+    setLoading(true);
+    try {
+      await fetch(`${API_BASE}/api/cases/${caseState.case_id}/checkpoints/${checkpointId}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resolution: { confirmed: true } }),
+      });
+      const runRes = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/run`, {
+        method: "POST",
+      });
+      setCaseState(await runRes.json());
+    } catch (err: any) {
+      setError(err.message || "Failed to resolve checkpoint");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const aaravCalc = caseState?.calculations?.find((c) => c.claim_id === "CLM-AARAV-ACL");
+  const priyaCalc = caseState?.calculations?.find((c) => c.claim_id === "CLM-PRIYA-PT");
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <main className="min-h-screen bg-slate-50 text-slate-900 p-6 md:p-10">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <header className="border-b border-slate-200 pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">DuCO-Agent Dashboard</h1>
+            <p className="text-sm text-slate-600">
+              Dual-Coverage Coordination of Benefits (Fictional Mock Policy Mode)
+            </p>
+          </div>
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={simLowConf}
+                onChange={(e) => setSimLowConf(e.target.checked)}
+              />
+              Simulate Low OCR Confidence
+            </label>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={simMismatch}
+                onChange={(e) => setSimMismatch(e.target.checked)}
+              />
+              Simulate Total Mismatch
+            </label>
+            <button
+              onClick={runScenario}
+              disabled={loading}
+              className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-md hover:bg-slate-800 disabled:opacity-50"
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+              {loading ? "Running..." : "Run Sen Scenario"}
+            </button>
+          </div>
+        </header>
+
+        {error && (
+          <div className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-md text-sm">
+            Error: {error}
+          </div>
+        )}
+
+        {caseState && (
+          <div className="space-y-6">
+            <section className="bg-white p-4 rounded-lg border border-slate-200 flex flex-wrap gap-6 text-sm">
+              <div>
+                <span className="text-slate-500">Case ID:</span>{" "}
+                <span className="font-mono">{caseState.case_id}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">Workflow Status:</span>{" "}
+                <span className="font-semibold uppercase">{caseState.status}</span>
+              </div>
+              <div>
+                <span className="text-slate-500">Current Node:</span>{" "}
+                <span className="font-mono">{caseState.current_node}</span>
+              </div>
+            </section>
+
+            {caseState.status === "awaiting_human" &&
+              caseState.human_checkpoints
+                .filter((cp) => cp.status === "open")
+                .map((cp) => (
+                  <section
+                    key={cp.checkpoint_id}
+                    className="bg-amber-50 border border-amber-300 p-4 rounded-lg space-y-3"
+                  >
+                    <h2 className="font-semibold text-amber-900">
+                      Human-in-the-Loop Checkpoint ({cp.type})
+                    </h2>
+                    <p className="text-sm text-amber-800">{cp.question}</p>
+                    <button
+                      onClick={() => resolveCheckpoint(cp.checkpoint_id)}
+                      className="px-3 py-1.5 bg-amber-700 text-white text-xs font-medium rounded hover:bg-amber-800"
+                    >
+                      Confirm & Resume Workflow
+                    </button>
+                  </section>
+                ))}
+
+            {aaravCalc && (
+              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold">
+                    Aarav Sen — ACL Reconstruction (CLM-AARAV-ACL)
+                  </h2>
+                  <span className="text-xs px-2 py-1 bg-blue-50 text-blue-700 rounded font-medium">
+                    Status: {aaravCalc.status}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
+                    <div className="text-slate-500 text-xs">Total Billed</div>
+                    <div className="text-lg font-bold">{formatINR(aaravCalc.billed_paise)}</div>
+                  </div>
+                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
+                    <div className="text-slate-500 text-xs">
+                      Primary ({aaravCalc.primary?.insurer})
+                    </div>
+                    <div className="text-lg font-bold text-emerald-700">
+                      {formatINR(aaravCalc.primary?.payment_paise)}
+                    </div>
+                  </div>
+                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
+                    <div className="text-slate-500 text-xs">
+                      Secondary ({aaravCalc.secondary?.insurer})
+                    </div>
+                    <div className="text-lg font-bold text-emerald-700">
+                      {formatINR(aaravCalc.secondary?.payment_paise)}
+                    </div>
+                  </div>
+                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
+                    <div className="text-slate-500 text-xs">Patient Out-of-Pocket</div>
+                    <div className="text-lg font-bold text-slate-900">
+                      {formatINR(aaravCalc.patient_responsibility_paise)}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {priyaCalc && (
+              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold">
+                    Priya Sen — Physical Therapy (CLM-PRIYA-PT)
+                  </h2>
+                  <span className="text-xs px-2 py-1 bg-slate-100 text-slate-700 rounded font-medium">
+                    Status: {priyaCalc.status}
+                  </span>
+                </div>
+                <p className="text-sm text-slate-600">
+                  Billed: {formatINR(priyaCalc.billed_paise)} — Final OOP cannot be determined.
+                  Missing: {(priyaCalc.missing_fields || []).join(", ")}
+                </p>
+              </section>
+            )}
+
+            {caseState.preauth?.length > 0 && (
+              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-3">
+                <h2 className="text-lg font-semibold">Pre-Authorization Letter Drafts</h2>
+                <div className="grid md:grid-cols-2 gap-4">
+                  {caseState.preauth.map((pa, idx) => (
+                    <div key={idx} className="p-4 bg-slate-50 rounded border border-slate-200 space-y-2 text-sm">
+                      <div className="flex justify-between font-medium">
+                        <span>
+                          {pa.insurer} ({pa.coverage_designation})
+                        </span>
+                        <span className="uppercase text-xs text-slate-600">
+                          Status: {pa.status}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 text-xs">{pa.letter_summary}</p>
+                      <div className="text-xs text-amber-700">
+                        Missing fields: {(pa.missing_fields || []).join(", ")}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {caseState.audit?.length > 0 && (
+              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-2">
+                <h2 className="text-lg font-semibold">Agent Audit Trail</h2>
+                <ul className="text-xs font-mono space-y-1 text-slate-600">
+                  {caseState.audit.map((ev, i) => (
+                    <li key={i}>
+                      [{ev.node}] ({ev.event_type}) {ev.details}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
   );
 }
