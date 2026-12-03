@@ -73,6 +73,8 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/intake-upload` | `feat: add case document upload and extraction` | No | — | 23 backend checks passed; frontend TypeScript check passed |
 | 2026-12-04 | `docs/prompt-sequence` | Context split, rules, and prompt sequence | Yes | #13 merged | Five context parts under 500 lines and nine prompts with verification gates |
 | 2026-12-04 | `chore/test-runner` | `test: add reusable backend check runner` (`20d9679`) | Yes | #14 merged | 16 backend checks and frontend TypeScript check passed |
+| 2026-12-04 | `feature/mock-input-documents` | `feat: add synthetic multimodal input fixtures` (`f3c0e6a`) | Yes | #15 open | Three synthetic inputs, generator, and fixture tests |
+| 2026-12-04 | `feature/mock-input-documents` | `fix: make generated MRI fixture deterministic` (`a37e4bf`) | Yes | #15 open | PDF bytes remain stable across regeneration |
 
 ## 6. Test status
 
