@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** revised workflow and prompt-sequence documentation
+> **Last updated:** 2026-12-04 · **Updated by:** Prompt 1 check-runner verification
 
 ## 1. Status legend
 
@@ -21,9 +21,9 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `docs/prompt-sequence` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `chore/test-runner` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
-| `main` not committed to directly | `git log main --oneline` | VERIFIED | `ca36346 (origin/main, origin/HEAD, main) Initial commit` (2026-12-03) |
+| `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `9d824c0 (origin/main, origin/HEAD) Merge pull request #13 from Devleo05/docs/prompt-sequence` (2026-12-04) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
 | `.gitignore` covers `.env`, `venv`, `node_modules`, `__pycache__`, uploads | `cat .gitignore` | VERIFIED | Covers `.env`, `.env.*`, `venv/`, `.venv/`, `frontend/node_modules/`, `__pycache__/`, `uploads/` (2026-12-03) |
 | `.env.example` exists, no real secrets | `cat .env.example` | VERIFIED | Exists with placeholder keys (`BACKEND_PORT`, `OPENAI_API_KEY`, `DATABASE_URL`) (2026-12-03) |
@@ -84,6 +84,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Extraction and upload | `test_extraction.py` | 2026-12-04 | PASS (10 checks; OCR absence path tested, actual OCR not exercised) |
 | Agent routing | `test_orchestrator.py`, `test_e2e_integration.py` | 2026-12-04 | PASS |
 | Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS |
+| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (16 passed, 0 failed) |
 | Frontend type check | `frontend/src/app/` | 2026-12-04 | PASS (`npx tsc --noEmit`) |
 
 ## 7. Known issues and risks
