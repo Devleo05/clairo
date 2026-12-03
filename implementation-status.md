@@ -75,7 +75,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `chore/test-runner` | `test: add reusable backend check runner` (`20d9679`) | Yes | #14 merged | 16 backend checks and frontend TypeScript check passed |
 | 2026-12-04 | `feature/mock-input-documents` | `feat: add synthetic multimodal input fixtures` (`f3c0e6a`) | Yes | #15 open | Three synthetic inputs, generator, and fixture tests |
 | 2026-12-04 | `feature/mock-input-documents` | `fix: make generated MRI fixture deterministic` (`a37e4bf`) | Yes | #15 open | PDF bytes remain stable across regeneration |
-| 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` | Not yet | Pending | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
+| 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` (`d7463e5`) | Yes | #16 open (stacked on #15) | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
 
 ## 6. Test status
 
