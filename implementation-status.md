@@ -41,9 +41,9 @@ Branch names follow `context.md` §25. Phases follow §28.
 
 | # | Phase | Branch | Status | Verified deliverables | Open items |
 |---:|---|---|---|---|---|
-| 0 | Project setup (structure, README, .env.example, .gitignore, hook) | `feature/project-setup` | UNVERIFIED | — | Verify §2 checks; open PR |
-| 1 | Requirements, domain model, decisions OD-1…OD-5 | `feature/project-setup` or `docs/domain-decisions` | PLANNED | `context.md` drafted (not yet in repo?) | Resolve OD-1…OD-5 |
-| 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | NOT STARTED | — | Fictional policy JSON, endpoints, scenario toggles |
+| 0 | Project setup (structure, README, .env.example, .gitignore, hook) | `feature/project-setup` | VERIFIED | Merged via PR #1 (`8072fcc`) | — |
+| 1 | Requirements, domain model, decisions OD-1…OD-5 | `feature/project-setup` or `docs/domain-decisions` | PLANNED | `context.md` in repo | Resolve OD-1…OD-5 |
+| 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | IN PROGRESS | `insurer1_plan_a.json`, `insurer2_plan_b.json`, `user_query.txt`, `sen_scenario_oracle.json` | Mock insurer FastAPI endpoints, scenario toggles |
 | 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-agent` | NOT STARTED | — | Synthetic input files needed |
 | 4 | Medical understanding + code validation | `feature/medical-agent` | NOT STARTED | — | Code reference source (OD-9) |
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | NOT STARTED | — | Needs OD-1, OD-2, OD-4 |

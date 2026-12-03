@@ -1,0 +1,35 @@
+{
+  "_note": "Test oracle for the Sen dual-coverage scenario using fictional mock-2026-01 policy configs.",
+  "combined_billed_paise": 48000000,
+  "claims": {
+    "CLM-AARAV-ACL": {
+      "patient": "Aarav Sen",
+      "billed_paise": 45000000,
+      "line_items": [
+        { "cpt": "29888", "amount_paise": 35000000 },
+        { "cpt": "29881", "amount_paise": 10000000 }
+      ],
+      "primary": "Insurer2",
+      "secondary": "Insurer1",
+      "expected_with_mock_2026_01": {
+        "eligible_paise": 45000000,
+        "primary_deductible_applied_paise": 1000000,
+        "primary_payment_paise": 35200000,
+        "remaining_eligible_paise": 9800000,
+        "secondary_payment_paise": 6860000,
+        "patient_responsibility_paise": 2940000,
+        "status": "estimated"
+      }
+    },
+    "CLM-PRIYA-PT": {
+      "patient": "Priya Sen",
+      "billed_paise": 3000000,
+      "primary": "Insurer1",
+      "secondary": "Insurer2",
+      "expected_with_mock_2026_01": {
+        "status": "cannot_determine",
+        "missing_fields": ["icd10", "pt_treatment_coverage"]
+      }
+    }
+  }
+}

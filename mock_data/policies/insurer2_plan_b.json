@@ -1,0 +1,97 @@
+{
+  "_disclaimer": "FICTIONAL mock configuration for development and testing. Not real insurance data.",
+  "config_version": "mock-2026-01",
+  "policy_id": "MOCK-POL-B-0001",
+  "insurer": "Insurer2",
+  "plan": "B",
+  "status": "active",
+  "coverage_period": {
+    "start": "2026-04-01",
+    "end": "2027-03-31"
+  },
+  "primary_policyholder": {
+    "name": "Aarav Sen",
+    "member_id": "MOCK-MEM-B-AARAV"
+  },
+  "dependents": [
+    {
+      "name": "Priya Sen",
+      "member_id": "MOCK-MEM-B-PRIYA"
+    }
+  ],
+  "currency": "INR",
+  "money_unit": "paise",
+  "rounding_mode": "ROUND_HALF_UP",
+  "annual_limit_paise": 50000000,
+  "remaining_limit_paise": 50000000,
+  "deductible_paise": 1000000,
+  "remaining_deductible_paise": 1000000,
+  "coinsurance": {
+    "insurer_pct_bp": 8000,
+    "member_pct_bp": 2000
+  },
+  "copay_paise": 0,
+  "calculation_order": [
+    "exclusions",
+    "sublimits",
+    "deductible",
+    "coinsurance",
+    "copay",
+    "limits"
+  ],
+  "treatment_coverage": {
+    "29888": {
+      "covered": true,
+      "preauth_required": true,
+      "sublimit_paise": null
+    },
+    "29881": {
+      "covered": true,
+      "preauth_required": true,
+      "sublimit_paise": null
+    },
+    "97110": {
+      "covered": null,
+      "preauth_required": null,
+      "note": "TBD in config - PT coverage not provided by assignment"
+    },
+    "97161": {
+      "covered": null,
+      "preauth_required": null,
+      "note": "TBD in config - PT coverage not provided by assignment"
+    }
+  },
+  "exclusions": [],
+  "cob_rules": {
+    "cob_rules_version": "mock-2026-01",
+    "ordering_rules": [
+      {
+        "rule_id": "ORD-1",
+        "description": "Plan in which the patient is the policyholder is primary (FICTIONAL mock rule)",
+        "condition": {
+          "patient_role_in_plan": "policyholder"
+        },
+        "result": "this_plan_is_primary",
+        "priority": 1
+      }
+    ],
+    "secondary_contribution": {
+      "method": "standard_on_remaining_balance",
+      "applies_own_deductible": true,
+      "applies_own_coinsurance": true,
+      "applies_own_copay": true,
+      "cap": "min(own_benefit, remaining_eligible_after_primary)"
+    },
+    "restrictions": {
+      "secondary_requires_primary_eob": true,
+      "secondary_excludes_copay_already_paid_by_member": false
+    }
+  },
+  "claim_submission_rules": {
+    "documents_required": [
+      "bill",
+      "discharge_summary"
+    ],
+    "time_limit_days": 30
+  }
+}
