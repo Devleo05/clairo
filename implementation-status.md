@@ -43,14 +43,14 @@ Branch names follow `context.md` §25. Phases follow §28.
 |---:|---|---|---|---|---|
 | 0 | Project setup (structure, README, .env.example, .gitignore, hook) | `feature/project-setup` | VERIFIED | Merged via PR #1 (`8072fcc`) | — |
 | 1 | Requirements, domain model, decisions OD-1…OD-5 | `feature/project-setup` or `docs/domain-decisions` | PLANNED | `context.md` in repo | Resolve OD-1…OD-5 |
-| 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | IN PROGRESS | `insurer1_plan_a.json`, `insurer2_plan_b.json`, `user_query.txt`, `sen_scenario_oracle.json` | Mock insurer FastAPI endpoints, scenario toggles |
-| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-agent` | NOT STARTED | — | Synthetic input files needed |
-| 4 | Medical understanding + code validation | `feature/medical-agent` | NOT STARTED | — | Code reference source (OD-9) |
-| 5 | Deterministic COB calculation engine | `feature/cob-logic` | NOT STARTED | — | Needs OD-1, OD-2, OD-4 |
-| 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | NOT STARTED | — | Needs phases 2–5 |
-| 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | NOT STARTED | — | OD-7, OD-10 |
-| 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | NOT STARTED | — | OD-11 |
-| 9 | Audio briefing | `feature/multi-modal-outputs` | NOT STARTED | — | OD-16 |
+| 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | VERIFIED | `insurer1_plan_a.json`, `insurer2_plan_b.json`, `user_query.txt`, `sen_scenario_oracle.json`, `mock_insurers.py` | — |
+| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-agent` | VERIFIED | `extraction.py` (magic-byte, classification, CPT reference), CORS | Multipart upload + live OCR |
+| 4 | Medical understanding + code validation | `feature/intake-agent` | VERIFIED | `validate_cpt_code` in `extraction.py` | Live LLM/ICD-10 extraction |
+| 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
+| 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
+| 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | VERIFIED | `outputs.py` (`build_preauth_letter_text`), `/letters/{insurer}` | PDF rendering |
+| 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
+| 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
 | 10 | Integration, security review, demo | `feature/integration-demo` | NOT STARTED | — | — |
 
 ## 4. Open decisions (from `context.md` §27.3)
