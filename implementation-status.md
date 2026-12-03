@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** context split documentation pass
+> **Last updated:** 2026-12-04 · **Updated by:** revised workflow and prompt-sequence documentation
 
 ## 1. Status legend
 
@@ -72,6 +72,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 |---|---|---|---|---|---|
 | 2026-12-04 | `feature/intake-upload` | `feat: add case document upload and extraction` | No | — | 23 backend checks passed; frontend TypeScript check passed |
 | 2026-12-04 | `docs/split-context` | `docs: split project context into five parts` | No | — | Five parts preserve the numbered requirements and each contains fewer than 500 lines |
+| 2026-12-04 | `docs/split-context` | `docs: add test-gated project prompt sequence` | No | — | Revised cadence rules and nine prompts with verification gates; prompts not yet executed |
 
 ## 6. Test status
 

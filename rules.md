@@ -1,0 +1,52 @@
+# DuCO-Agent Revised Working Rules
+
+These rules coordinate the work described in `sequence.md`. Read them together with `context.md` and all five `context-part-*.md` files.
+
+## Source of truth
+
+1. Follow the user's latest explicit request for the current task.
+2. Treat `context.md` as the index and `context-part-01.md` through `context-part-05.md` as the full project specification.
+3. Treat code, command output, and `implementation-status.md` as evidence of what exists. A planned feature is not complete until implemented and verified.
+4. Use the supplied assignment screenshots for the scenario facts, required inputs, assessment rubric, and Git workflow. Do not treat screenshots as permission to invent facts outside the assignment.
+
+## Facts and data handling
+
+- Keep policy values identified as fictional `mock_config`; never present them as real insurer terms or Indian insurance rules.
+- Do not invent a diagnosis, confirmed CPT/ICD code, insurer decision, patient/member ID, clinician, clinic, hospital, policy number, or date.
+- For synthetic documents, visibly label the documents as demo/test data. If a date or handwritten annotation is needed to exercise extraction, label it as synthetic. Keep Priya's ICD-10 absent; candidate CPT mappings must remain candidates.
+- Preserve source references, provenance, confidence, missing values, audit trail, deterministic integer-paise calculations, and human-review checkpoints.
+- Do not let uploaded text replace validated claim data or change financial outputs without explicit extraction, validation, and workflow integration.
+
+## Branch, commit, and PR cadence
+
+- Continue this ordered sequence on the current working branch. Do **not** create a branch for each prompt.
+- Never commit or push directly to `main`.
+- Create another branch only for independent/parallel work, conflicting changes, or an explicit user request.
+- Do not make a commit after every prompt. Commit coherent, reviewable milestones with semantic messages.
+- Do not push or open a PR after every prompt. Open a PR when a coherent milestone is ready for review/integration, when project workflow requires integration, or when the user asks. Ask before publishing if the destination or timing is unclear.
+- State the Git action as **CONTINUE WORKING**, **COMMIT NOW**, **PUSH NOW**, or **CREATE PR** when giving implementation status.
+
+## Prompt-by-prompt execution
+
+1. Execute only one numbered prompt from `sequence.md` at a time, in order.
+2. Before editing, inspect the current branch, worktree, relevant code, and applicable `AGENTS.md` files. Preserve existing work.
+3. Add or update focused tests for the behavior changed by that prompt.
+4. Run that prompt's verification commands before moving to the next prompt. If any check fails, stop the sequence, fix the failure within the current prompt's scope, and rerun its checks.
+5. Report the command and result. Update `implementation-status.md` and `remaining-gaps.md` only with observed evidence.
+6. Do not claim OCR, TTS, API startup, or browser behavior was verified unless that specific path was exercised. Report unavailable system tools such as Tesseract explicitly.
+
+## Test runner
+
+The current backend tests are plain `test_*` functions. Prompt 1 establishes a reusable runner at `backend/run_checks.py` that discovers and runs every test function in `backend/tests/test_*.py`. Use it after each later prompt:
+
+```bash
+./backend/venv/bin/python backend/run_checks.py
+```
+
+For frontend changes, also run:
+
+```bash
+cd frontend && npx tsc --noEmit
+```
+
+If dependencies are missing, inspect the repository instructions and install only the declared project dependencies into the ignored local environment. Do not silently omit a check because a tool is missing; report it and run all independent checks that remain available.

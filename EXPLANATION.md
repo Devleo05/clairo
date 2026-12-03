@@ -73,6 +73,8 @@ implementation-status.md       Progress record; has stale/conflicting entries
 remaining-gaps.md              Short gap summary; compare with live tree
 README.md                      Basic local run instructions
 EXPLANATION.md                 This handover
+rules.md                       Current workflow and test-gate rules
+sequence.md                    Nine ordered prompts and verification steps
 ```
 
 ## 5. Technology and local setup
@@ -114,7 +116,7 @@ The requirements in `context-part-05.md` list broader open decisions, including 
 
 ## 8. Recommended continuation sequence
 
-1. Read `context.md` and all five context parts in order, then inspect Git status, `implementation-status.md`, `README.md`, `remaining-gaps.md`, `EXPLANATION.md`, and `frontend/AGENTS.md`.
+1. Read `rules.md`, `sequence.md`, `context.md` and all five context parts in order, then inspect Git status, `implementation-status.md`, `README.md`, `remaining-gaps.md`, `EXPLANATION.md`, and `frontend/AGENTS.md`.
 2. Finish the first missing input milestone: generate `priya_pt_invoice.png`, `aarav_mri_report.pdf`, and `surgeon_estimate.jpg` from the assignment facts. Keep any dates or handwritten annotations clearly labeled as synthetic and do not invent diagnoses, provider names, or codes for Priya.
 3. Continue intake by extracting structured fields with provenance/confidence and discrepancy flags and connecting only validated fields to the demo workflow. Preserve the deterministic calculation behavior.
 4. Before implementing a disputed insurance or product behavior, check the corresponding open decision in `context-part-05.md`. Record a decision there if established; otherwise mark the behavior as unknown and ask the project owner only when required to proceed.
@@ -126,7 +128,7 @@ The requirements in `context-part-05.md` list broader open decisions, including 
 
 Copy and paste this prompt after opening the repository in the other account:
 
-> You are continuing the existing `duco-agent-ai-assessment` repository. Do not repeat project setup or recreate the repository. First read `context.md`, `context-part-01.md` through `context-part-05.md` in order, `implementation-status.md`, `README.md`, `remaining-gaps.md`, and `EXPLANATION.md`, then inspect actual Git state, file tree, implementation, and relevant tests. Treat the five context parts as requirements; treat code and fresh command output as evidence of what exists. Preserve the five-part split on `docs/split-context`. The previous intake feature is committed as `6096cb0`; verify the current checkout before relying on dated status statements.
+> You are continuing the existing `duco-agent-ai-assessment` repository. Do not repeat project setup or recreate the repository. First read `rules.md`, `sequence.md`, `context.md`, `context-part-01.md` through `context-part-05.md` in order, `implementation-status.md`, `README.md`, `remaining-gaps.md`, and `EXPLANATION.md`, then inspect actual Git state, file tree, implementation, and relevant tests. Treat the five context parts as requirements; treat code and fresh command output as evidence of what exists. Continue one prompt from `sequence.md` at a time on the current branch. The previous intake feature is committed as `6096cb0`; verify the current checkout before relying on dated status statements.
 >
 > Preserve the existing architecture and uncommitted work. Do not assume files, test results, dependencies, hooks, or environment setup are present merely because a document says so. For implementation, follow `frontend/AGENTS.md` before changing Next.js code, use a feature branch, never commit or push to `main`, and follow the semantic commit/PR rules in `context-part-05.md` §25. The project is private on GitHub Free; do not assume server-side branch protection.
 >
@@ -135,6 +137,7 @@ Copy and paste this prompt after opening the repository in the other account:
 ## 10. Source documents
 
 - `context.md` — index; read all five `context-part-*.md` files for requirements, constraints, architecture, Git rules, decisions, roadmap, and acceptance criteria.
+- `rules.md` and `sequence.md` — revised execution cadence and test-gated prompt chain.
 - `implementation-status.md` — implementation progress record; reconcile its current entries against the checkout.
 - `README.md` — brief local run guide.
 - `remaining-gaps.md` — concise implementation/gap summary; reconcile its test claims before treating them as current.
