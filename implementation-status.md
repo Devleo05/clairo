@@ -44,7 +44,7 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 0 | Project setup (structure, README, .env.example, .gitignore, hook) | `feature/project-setup` | VERIFIED | Merged via PR #1 (`8072fcc`) | — |
 | 1 | Requirements, domain model, decisions OD-1…OD-5 | `feature/project-setup` or `docs/domain-decisions` | PLANNED | `context-part-01.md` through `context-part-05.md` | Resolve OD-1…OD-5 |
 | 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | VERIFIED | `insurer1_plan_a.json`, `insurer2_plan_b.json`, `user_query.txt`, `sen_scenario_oracle.json`, `mock_insurers.py` | — |
-| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-workflow` | VERIFIED (PR pending) | Synthetic inputs; searchable PDF extraction; OCR paths and explicit unavailable states; typed structured records; multipart upload API and dashboard upload control; document-driven claims with HITL and resumable workflow | Real OCR execution unverified because Tesseract executable is absent; durable case storage remains open |
+| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-workflow` | VERIFIED (PR #18 open) | Synthetic inputs; searchable PDF extraction; OCR paths and explicit unavailable states; typed structured records; multipart upload API and dashboard upload control; document-driven claims with HITL and resumable workflow | Real OCR execution unverified because Tesseract executable is absent; durable case storage remains open |
 | 4 | Medical understanding + code validation | `feature/structured-extraction` | VERIFIED (PR #17 open) | Typed document records with per-field source/page/confidence/evidence; MRI findings; Aarav estimate line items/total validation; Priya missing ICD-10 and inferred CPT candidates; 6 focused structuring checks | OCR confidence from live Tesseract unavailable in this environment; generic clinical/code extraction remains open |
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
@@ -77,7 +77,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/mock-input-documents` | `fix: make generated MRI fixture deterministic` (`a37e4bf`) | Yes | #15 open | PDF bytes remain stable across regeneration |
 | 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` (`d7463e5`) | Yes | #16 open (stacked on #15) | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
 | 2026-12-04 | `feature/structured-extraction` | `feat: structure extracted document fields` (`6ca048c`) | Yes | #17 open (stacked on #16) | Typed provenance records and deterministic fixture parser; full runner 33 passed, 1 skipped, 0 failed |
-| 2026-12-04 | `feature/intake-workflow` | `feat: connect document intake to case workflow` | Not yet | Pending | Upload API, source-derived claims, HITL resume; full runner 38 passed, 1 skipped, 0 failed |
+| 2026-12-04 | `feature/intake-workflow` | `feat: connect document intake to case workflow` (`85bb220`) | Yes | #18 open (stacked on #17) | Upload API, source-derived claims, HITL resume; full runner 38 passed, 1 skipped, 0 failed; frontend type check passed |
 
 ## 6. Test status
 
