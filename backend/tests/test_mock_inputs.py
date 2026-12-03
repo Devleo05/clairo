@@ -26,6 +26,11 @@ def test_generated_files_have_expected_formats_and_are_readable():
     invoice = (inputs / "priya_pt_invoice.png").read_bytes()
     report = (inputs / "aarav_mri_report.pdf").read_bytes()
     estimate = (inputs / "surgeon_estimate.jpg").read_bytes()
+    first_generation = {
+        "priya_pt_invoice.png": invoice,
+        "aarav_mri_report.pdf": report,
+        "surgeon_estimate.jpg": estimate,
+    }
     assert invoice.startswith(b"\x89PNG\r\n\x1a\n")
     assert report.startswith(b"%PDF-")
     assert estimate.startswith(b"\xff\xd8\xff")
@@ -42,6 +47,12 @@ def test_generated_files_have_expected_formats_and_are_readable():
     with fitz.open(inputs / "aarav_mri_report.pdf") as document:
         assert len(document) == 1
         assert document[0].get_text().strip()
+
+    generate_inputs.main()
+    assert {
+        name: (inputs / name).read_bytes()
+        for name in first_generation
+    } == first_generation
 
 
 def test_pt_invoice_facts_are_present_and_codes_remain_missing():

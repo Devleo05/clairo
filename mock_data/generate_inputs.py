@@ -226,7 +226,7 @@ def generate_mri_report() -> Path:
         fontfile=font_file,
         color=(0.12, 0.17, 0.23),
     )
-    document.save(output, garbage=4, deflate=True)
+    document.save(output, garbage=4, deflate=True, no_new_id=True)
     document.close()
     return output
 
