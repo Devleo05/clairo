@@ -4,7 +4,7 @@ DuCO-Agent (Dual-Coverage Coordination-of-Benefits Agent) is an agentic, multi-m
 
 ## Repository Structure
 
-- `context.md` - Single source of truth for requirements, architecture, and rules.
+- `context.md` - Index to the five-part project requirements and rules (`context-part-01.md` through `context-part-05.md`).
 - `implementation-status.md` - Verified implementation status.
 - `backend/` - Python / FastAPI backend, agent orchestration, and deterministic calculation modules.
 - `frontend/` - Next.js / React / TypeScript frontend.
