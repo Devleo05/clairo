@@ -11,7 +11,8 @@ This summary reflects the current repository code and checks on 2026-12-04. Gene
 ## Still open
 
 - The current feature branch implements searchable PDF text extraction and image/scanned-PDF OCR using Tesseract, with source/page metadata, confidence, bounded retry, and explicit error/unavailable/review states. These paths are unit-tested; real OCR output was not exercised because the Tesseract executable is unavailable in this environment.
-- Structured field extraction and upload-to-case integration are not implemented. Source provenance at the extracted-field level, mismatch handling, and resumable review for those fields remain open.
+- A deterministic structured parser now handles the supplied synthetic MRI, PT invoice, and estimate text. Its typed fields carry source/page/evidence/confidence; estimate mismatches and low-confidence extraction require review, and Priya's suggested CPT mappings remain inferred candidates. This does not yet provide general-purpose clinical extraction or human code confirmation.
+- Upload-to-case integration is not implemented. Using extracted facts in claims, resumable review in the case workflow, and audit records for document decisions remain open.
 - Pre-authorization drafts are text; downloadable PDF rendering remains open.
 - The dashboard does not yet show the requested visual cost-flow diagram.
 - Audio output is a transcript; synthesized audio remains open.
