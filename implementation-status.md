@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** Prompt 2 synthetic input documents
+> **Last updated:** 2026-12-04 · **Updated by:** Prompt 3 document OCR
 
 ## 1. Status legend
 
@@ -21,7 +21,7 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `feature/mock-input-documents` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `feature/document-ocr` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
 | `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `4c21c1b (origin/main, origin/HEAD) Merge pull request #14 from Devleo05/chore/test-runner` (2026-12-04) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
@@ -44,14 +44,14 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 0 | Project setup (structure, README, .env.example, .gitignore, hook) | `feature/project-setup` | VERIFIED | Merged via PR #1 (`8072fcc`) | — |
 | 1 | Requirements, domain model, decisions OD-1…OD-5 | `feature/project-setup` or `docs/domain-decisions` | PLANNED | `context-part-01.md` through `context-part-05.md` | Resolve OD-1…OD-5 |
 | 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | VERIFIED | `insurer1_plan_a.json`, `insurer2_plan_b.json`, `user_query.txt`, `sen_scenario_oracle.json`, `mock_insurers.py` | — |
-| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-upload` | IN PROGRESS | Synthetic PT invoice, MRI PDF, and surgeon estimate generated under `mock_data/inputs/` | Current main-branch extraction service has no OCR or structured field extraction; scanned-PDF OCR remains open |
+| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/document-ocr` | IN PROGRESS | Synthetic inputs; searchable PDF text extraction with page/source references; PNG/JPEG and scanned-PDF Tesseract OCR paths; bounded retry and confidence/review/unavailable/error states | Real OCR execution unverified because Tesseract executable is absent; structured fields and upload-to-case integration remain open |
 | 4 | Medical understanding + code validation | `feature/intake-agent` | VERIFIED | `validate_cpt_code` in `extraction.py` | Live LLM/ICD-10 extraction |
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
 | 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | VERIFIED | `outputs.py` (`build_preauth_letter_text`), `/letters/{insurer}` | PDF rendering |
 | 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
 | 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
-| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 20 backend test functions passed and frontend `npx tsc --noEmit` passed (2026-12-04) | — |
+| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 27 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed (2026-12-04) | — |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
 
@@ -75,6 +75,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `chore/test-runner` | `test: add reusable backend check runner` (`20d9679`) | Yes | #14 merged | 16 backend checks and frontend TypeScript check passed |
 | 2026-12-04 | `feature/mock-input-documents` | `feat: add synthetic multimodal input fixtures` (`f3c0e6a`) | Yes | #15 open | Three synthetic inputs, generator, and fixture tests |
 | 2026-12-04 | `feature/mock-input-documents` | `fix: make generated MRI fixture deterministic` (`a37e4bf`) | Yes | #15 open | PDF bytes remain stable across regeneration |
+| 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` | Not yet | Pending | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
 
 ## 6. Test status
 
@@ -83,10 +84,10 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Money utilities | `test_cob_calculation.py` | 2026-12-04 | PASS |
 | COB rules / calculation engine | `test_cob_calculation.py` | 2026-12-04 | PASS |
 | Mock insurer APIs | `test_mock_insurers.py` | 2026-12-04 | PASS |
-| Extraction validation | `test_extraction.py` | 2026-12-04 | PASS (3 direct-call checks for validation, classification, and configured CPT references; no OCR test exists here) |
+| Extraction and OCR | `test_extraction.py`, `test_document_ocr.py` | 2026-12-04 | PASS (OCR unavailable paths and searchable PDF tested; real Tesseract integration skipped because executable is absent) |
 | Agent routing | `test_orchestrator.py`, `test_e2e_integration.py` | 2026-12-04 | PASS |
 | Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS |
-| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (16 passed, 0 failed) |
+| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (27 passed, 1 skipped, 0 failed) |
 | Synthetic input documents | `test_mock_inputs.py` | 2026-12-04 | PASS (4 checks) |
 | Frontend type check | `frontend/src/app/` | 2026-12-04 | PASS (`npx tsc --noEmit`) |
 
