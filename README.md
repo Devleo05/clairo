@@ -12,6 +12,16 @@ DuCO-Agent (Dual-Coverage Coordination-of-Benefits Agent) is an agentic, multi-m
 - `frontend/` - Next.js / React / TypeScript frontend.
 - `mock_data/` - Synthetic inputs, fictional insurer policy configs, and expected outputs.
 
+## Synthetic Input Documents
+
+Generate the assignment's multimodal demo fixtures from the repository root:
+
+```bash
+./backend/venv/bin/python mock_data/generate_inputs.py
+```
+
+The generator creates `mock_data/inputs/priya_pt_invoice.png`, `aarav_mri_report.pdf`, and `surgeon_estimate.jpg`. These are labeled synthetic demo documents, not real medical records. The invoice has no stated ICD-10 or CPT code; sample service dates printed on it are explicitly labeled synthetic. `mock_data/inputs/user_query.txt` is the supplied text input and is kept as-is. The generator uses Pillow and PyMuPDF from `backend/requirements.txt`.
+
 ## Running Locally
 
 1. **Backend** (from the repository root):

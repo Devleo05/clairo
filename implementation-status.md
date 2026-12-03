@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** Prompt 1 check-runner verification
+> **Last updated:** 2026-12-04 · **Updated by:** Prompt 2 synthetic input documents
 
 ## 1. Status legend
 
@@ -21,9 +21,9 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `chore/test-runner` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `feature/mock-input-documents` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
-| `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `9d824c0 (origin/main, origin/HEAD) Merge pull request #13 from Devleo05/docs/prompt-sequence` (2026-12-04) |
+| `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `4c21c1b (origin/main, origin/HEAD) Merge pull request #14 from Devleo05/chore/test-runner` (2026-12-04) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
 | `.gitignore` covers `.env`, `venv`, `node_modules`, `__pycache__`, uploads | `cat .gitignore` | VERIFIED | Covers `.env`, `.env.*`, `venv/`, `.venv/`, `frontend/node_modules/`, `__pycache__/`, `uploads/` (2026-12-03) |
 | `.env.example` exists, no real secrets | `cat .env.example` | VERIFIED | Exists with placeholder keys (`BACKEND_PORT`, `OPENAI_API_KEY`, `DATABASE_URL`) (2026-12-03) |
@@ -44,14 +44,14 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 0 | Project setup (structure, README, .env.example, .gitignore, hook) | `feature/project-setup` | VERIFIED | Merged via PR #1 (`8072fcc`) | — |
 | 1 | Requirements, domain model, decisions OD-1…OD-5 | `feature/project-setup` or `docs/domain-decisions` | PLANNED | `context-part-01.md` through `context-part-05.md` | Resolve OD-1…OD-5 |
 | 2 | Mock data + mock insurer APIs | `feature/mock-data`, `feature/mock-insurance-api` | VERIFIED | `insurer1_plan_a.json`, `insurer2_plan_b.json`, `user_query.txt`, `sen_scenario_oracle.json`, `mock_insurers.py` | — |
-| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-upload` | IN PROGRESS | Multipart upload route, dashboard file selector, file validation, plain text extraction, PyMuPDF text extraction, Tesseract OCR path, case document records | Real OCR not exercised because Tesseract is absent; no structured claim extraction, scanned-PDF OCR, or sample image/PDF fixtures |
+| 3 | Multi-modal intake (OCR, PDF, provenance) | `feature/intake-upload` | IN PROGRESS | Synthetic PT invoice, MRI PDF, and surgeon estimate generated under `mock_data/inputs/` | Current main-branch extraction service has no OCR or structured field extraction; scanned-PDF OCR remains open |
 | 4 | Medical understanding + code validation | `feature/intake-agent` | VERIFIED | `validate_cpt_code` in `extraction.py` | Live LLM/ICD-10 extraction |
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
 | 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | VERIFIED | `outputs.py` (`build_preauth_letter_text`), `/letters/{insurer}` | PDF rendering |
 | 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
 | 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
-| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | Backend direct-call runner: 16 passed, 0 failed; frontend `npx tsc --noEmit` passed (2026-12-04) | — |
+| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 20 backend test functions passed and frontend `npx tsc --noEmit` passed (2026-12-04) | — |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
 
@@ -71,8 +71,8 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Date | Branch | Commit / PR | Pushed? | PR | Notes |
 |---|---|---|---|---|---|
 | 2026-12-04 | `feature/intake-upload` | `feat: add case document upload and extraction` | No | — | 23 backend checks passed; frontend TypeScript check passed |
-| 2026-12-04 | `docs/split-context` | `docs: split project context into five parts` | No | — | Five parts preserve the numbered requirements and each contains fewer than 500 lines |
-| 2026-12-04 | `docs/split-context` | `docs: add test-gated project prompt sequence` | No | — | Revised cadence rules and nine prompts with verification gates; prompts not yet executed |
+| 2026-12-04 | `docs/prompt-sequence` | Context split, rules, and prompt sequence | Yes | #13 merged | Five context parts under 500 lines and nine prompts with verification gates |
+| 2026-12-04 | `chore/test-runner` | `test: add reusable backend check runner` (`20d9679`) | Yes | #14 merged | 16 backend checks and frontend TypeScript check passed |
 
 ## 6. Test status
 
@@ -81,10 +81,11 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Money utilities | `test_cob_calculation.py` | 2026-12-04 | PASS |
 | COB rules / calculation engine | `test_cob_calculation.py` | 2026-12-04 | PASS |
 | Mock insurer APIs | `test_mock_insurers.py` | 2026-12-04 | PASS |
-| Extraction and upload | `test_extraction.py` | 2026-12-04 | PASS (10 checks; OCR absence path tested, actual OCR not exercised) |
+| Extraction validation | `test_extraction.py` | 2026-12-04 | PASS (3 direct-call checks for validation, classification, and configured CPT references; no OCR test exists here) |
 | Agent routing | `test_orchestrator.py`, `test_e2e_integration.py` | 2026-12-04 | PASS |
 | Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS |
 | Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (16 passed, 0 failed) |
+| Synthetic input documents | `test_mock_inputs.py` | 2026-12-04 | PASS (4 checks) |
 | Frontend type check | `frontend/src/app/` | 2026-12-04 | PASS (`npx tsc --noEmit`) |
 
 ## 7. Known issues and risks
@@ -92,7 +93,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | # | Issue | Severity | Status |
 |---|---|---|---|
 | 1 | Server-side protection of `main` not available (private repo, GitHub Free); relies on local hook and discipline | Medium | Open |
-| 2 | Real sample input files (PNG/PDF/JPG) not yet created | Medium | Open |
+| 2 | Only synthetic inputs are available; no real clinical source documents are included | Medium | Open |
 | 3 | PT claim (Priya) has no diagnosis or coverage data; OOP must show "cannot be determined" until configured | Info | By design |
 
 ## 8. How to update this file (every agent, every session)
