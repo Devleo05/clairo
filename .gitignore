@@ -1,0 +1,37 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+.pytest_cache/
+.mypy_cache/
+
+# Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+
+# General
+.DS_Store
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Testing and coverage
+.coverage
+htmlcov/
+
+# Temporary files
+*.tmp
+
+# Uploaded documents
+uploads/
