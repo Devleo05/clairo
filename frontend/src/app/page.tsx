@@ -31,6 +31,8 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [simLowConf, setSimLowConf] = useState(false);
   const [simMismatch, setSimMismatch] = useState(false);
+  const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
+  const [audioTranscript, setAudioTranscript] = useState<string | null>(null);
 
   async function runScenario() {
     setLoading(true);
@@ -79,6 +81,24 @@ export default function DashboardPage() {
       setError(err.message || "Failed to resolve checkpoint");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function fetchLetter(insurer: string) {
+    if (!caseState) return;
+    const res = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/letters/${insurer}`);
+    if (res.ok) {
+      const data = await res.json();
+      setLetterModal({ insurer: data.insurer, content: data.content });
+    }
+  }
+
+  async function fetchAudioTranscript() {
+    if (!caseState) return;
+    const res = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/audio`);
+    if (res.ok) {
+      const data = await res.json();
+      setAudioTranscript(data.transcript);
     }
   }
 
@@ -243,9 +263,48 @@ export default function DashboardPage() {
                       <div className="text-xs text-amber-700">
                         Missing fields: {(pa.missing_fields || []).join(", ")}
                       </div>
+                      <button
+                        onClick={() => fetchLetter(pa.insurer)}
+                        className="mt-2 px-3 py-1 bg-slate-800 text-white text-xs rounded hover:bg-slate-700"
+                      >
+                        View Draft Letter
+                      </button>
                     </div>
                   ))}
                 </div>
+                {letterModal && (
+                  <div className="mt-4 p-4 bg-slate-900 text-slate-100 rounded text-xs font-mono whitespace-pre-wrap">
+                    <div className="flex justify-between items-center mb-2">
+                      <span className="font-bold">{letterModal.insurer} Pre-Auth Draft</span>
+                      <button
+                        onClick={() => setLetterModal(null)}
+                        className="text-slate-400 hover:text-white"
+                      >
+                        Close
+                      </button>
+                    </div>
+                    {letterModal.content}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {caseState.status === "completed" && (
+              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-semibold">Patient Audio Briefing</h2>
+                  <button
+                    onClick={fetchAudioTranscript}
+                    className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-800"
+                  >
+                    Generate Briefing Transcript
+                  </button>
+                </div>
+                {audioTranscript && (
+                  <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded border border-slate-200">
+                    {audioTranscript}
+                  </p>
+                )}
               </section>
             )}
 
