@@ -1,10 +1,14 @@
 from fastapi import FastAPI
 
+from backend.api.mock_insurers import router as mock_insurers_router
+
 app = FastAPI(
     title="DuCO-Agent API",
     description="Agentic Multi-Modal Insurance Coordination System",
     version="1.0.0"
 )
+
+app.include_router(mock_insurers_router)
 
 @app.get("/")
 def root():
