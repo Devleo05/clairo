@@ -85,6 +85,7 @@ def run_case_workflow(
                         triggered_action="retry",
                     )
                 )
+                return state
             else:
                 cp = HumanCheckpoint(
                     checkpoint_id=str(uuid.uuid4()),
