@@ -19,16 +19,18 @@ These rules coordinate the work described in `sequence.md`. Read them together w
 
 ## Branch, commit, and PR cadence
 
-- Continue this ordered sequence on the current working branch. Do **not** create a branch for each prompt.
+- Treat each numbered prompt as one independently reviewable feature/milestone with its own feature branch and PR. Do not combine multiple prompts into one implementation batch or open several PRs at once.
+- Start the next prompt only after the current prompt's PR is merged (or the user explicitly directs a different base/stacked PR workflow).
+- Create the branch for the current prompt from the latest `main` after the previous PR merges. Use the branch name listed in `sequence.md`.
 - Never commit or push directly to `main`.
-- Create another branch only for independent/parallel work, conflicting changes, or an explicit user request.
-- Do not make a commit after every prompt. Commit coherent, reviewable milestones with semantic messages.
-- Do not push or open a PR after every prompt. Open a PR when a coherent milestone is ready for review/integration, when project workflow requires integration, or when the user asks. Ask before publishing if the destination or timing is unclear.
+- After a prompt's changes and verification pass, make a semantic commit, push that feature branch, and raise its PR targeting `main`. Keep the PR description scoped to that prompt.
+- Do not create extra branches or PRs for small fixes inside the current prompt. Fix them on that prompt's branch and rerun its checks.
+- If the CLI or connected GitHub account cannot create/push a PR, report the exact blocker and leave the branch/commit ready; do not claim a PR exists.
 - State the Git action as **CONTINUE WORKING**, **COMMIT NOW**, **PUSH NOW**, or **CREATE PR** when giving implementation status.
 
 ## Prompt-by-prompt execution
 
-1. Execute only one numbered prompt from `sequence.md` at a time, in order.
+1. Execute only one numbered prompt from `sequence.md` at a time, in order. Do not begin the next until its predecessor's PR is merged.
 2. Before editing, inspect the current branch, worktree, relevant code, and applicable `AGENTS.md` files. Preserve existing work.
 3. Add or update focused tests for the behavior changed by that prompt.
 4. Run that prompt's verification commands before moving to the next prompt. If any check fails, stop the sequence, fix the failure within the current prompt's scope, and rerun its checks.
