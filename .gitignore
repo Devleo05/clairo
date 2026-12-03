@@ -32,3 +32,6 @@ htmlcov/
 
 # Temporary files
 *.tmp
+
+# Uploaded documents
+uploads/
