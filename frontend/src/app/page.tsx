@@ -31,6 +31,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [simLowConf, setSimLowConf] = useState(false);
   const [simMismatch, setSimMismatch] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
   const [audioTranscript, setAudioTranscript] = useState<string | null>(null);
 
@@ -47,6 +48,19 @@ export default function DashboardPage() {
       });
       if (!createRes.ok) throw new Error("Failed to create case");
       const { case_id } = await createRes.json();
+
+      if (selectedFiles.length > 0) {
+        const formData = new FormData();
+        selectedFiles.forEach((file) => formData.append("files", file));
+        const uploadRes = await fetch(`${API_BASE}/api/cases/${case_id}/documents`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!uploadRes.ok) {
+          const details = await uploadRes.json().catch(() => null);
+          throw new Error(details?.detail || "Failed to upload documents");
+        }
+      }
 
       const params = new URLSearchParams({
         simulate_low_confidence: String(simLowConf),
@@ -68,14 +82,33 @@ export default function DashboardPage() {
     if (!caseState) return;
     setLoading(true);
     try {
-      await fetch(`${API_BASE}/api/cases/${caseState.case_id}/checkpoints/${checkpointId}/resolve`, {
+      const checkpoint = caseState.human_checkpoints.find((item) => item.checkpoint_id === checkpointId);
+      const evidence = checkpoint?.evidence?.[0] || {};
+      let resolution: Record<string, unknown> = { confirmed: true };
+      if (evidence.key === "candidate_codes") {
+        resolution = { confirmed_codes: evidence.candidate_codes || [] };
+      } else if (evidence.key === "missing_diagnosis" || evidence.key === "missing_coverage") {
+        resolution = { acknowledge_missing: true };
+      } else if (evidence.key === "total_mismatch") {
+        const entered = window.prompt("Enter the human-confirmed estimate total in rupees:");
+        if (entered === null) return;
+        const amount = Number(entered.replace(/,/g, ""));
+        if (!Number.isInteger(amount) || amount <= 0) {
+          throw new Error("Enter a positive whole-rupee amount");
+        }
+        resolution = { confirmed_total_rupees: amount };
+      }
+
+      const resolveRes = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/checkpoints/${checkpointId}/resolve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resolution: { confirmed: true } }),
+        body: JSON.stringify({ resolution }),
       });
+      if (!resolveRes.ok) throw new Error("Failed to resolve review checkpoint");
       const runRes = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/run`, {
         method: "POST",
       });
+      if (!runRes.ok) throw new Error("Failed to resume case workflow");
       setCaseState(await runRes.json());
     } catch (err: any) {
       setError(err.message || "Failed to resolve checkpoint");
@@ -115,7 +148,17 @@ export default function DashboardPage() {
               Dual-Coverage Coordination of Benefits (Fictional Mock Policy Mode)
             </p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex flex-col gap-1 text-xs text-slate-700">
+              Upload documents (optional)
+              <input
+                type="file"
+                multiple
+                accept=".png,.jpg,.jpeg,.pdf,.txt"
+                onChange={(event) => setSelectedFiles(Array.from(event.target.files || []))}
+                className="max-w-64 text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-200 file:px-2 file:py-1"
+              />
+            </label>
             <label className="flex items-center gap-2 text-xs text-slate-700">
               <input
                 type="checkbox"

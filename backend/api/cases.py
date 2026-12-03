@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 import uuid
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from backend.agents.orchestrator import run_case_workflow
-from backend.models.state import CaseState
+from backend.models.state import AuditEvent, CaseState
 from backend.services.outputs import build_audio_briefing_transcript, build_preauth_letter_text
+from backend.services.document_structuring import structure_document
+from backend.services.extraction import extract_document_text, validate_upload
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 
@@ -31,6 +34,49 @@ def create_case(req: CreateCaseRequest):
     state = CaseState(case_id=case_id, run_id=str(uuid.uuid4()), user_query=req.user_query)
     _CASES[case_id] = state
     return {"case_id": case_id, "status": state.status}
+
+
+@router.post("/{case_id}/documents", status_code=201)
+async def upload_documents(case_id: str, files: list[UploadFile] = File(...)):
+    """Validate and structure uploaded documents; raw bytes are not retained."""
+    if case_id not in _CASES:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if not files:
+        raise HTTPException(status_code=400, detail="At least one document is required")
+
+    state = _CASES[case_id]
+    added = []
+    for uploaded in files:
+        filename = Path(uploaded.filename or "upload").name
+        content = await uploaded.read(10 * 1024 * 1024 + 1)
+        try:
+            mime_type, sha256 = validate_upload(filename, content)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="{}: {}".format(filename, exc)) from exc
+
+        extracted = extract_document_text(filename, content)
+        structured = structure_document(extracted).model_dump(mode="json")
+        record = {
+            **structured,
+            "mime_type": mime_type,
+            "sha256": sha256,
+        }
+        state.documents = [doc for doc in state.documents if doc.get("source_filename") != filename]
+        state.documents.append(record)
+        state.audit.append(AuditEvent(
+            node="document_intake",
+            event_type="validation",
+            details="Validated and structured {} ({}, {})".format(filename, mime_type, extracted["status"]),
+        ))
+        added.append({
+            "source_filename": filename,
+            "document_type": structured["document_type"],
+            "extraction_status": structured["extraction_status"],
+            "review_required": structured["review_required"],
+        })
+
+    _CASES[case_id] = state
+    return {"case_id": case_id, "documents": added}
 
 
 @router.post("/{case_id}/run")
@@ -67,6 +113,11 @@ def resolve_checkpoint(case_id: str, checkpoint_id: str, req: ResolveCheckpointR
             cp.status = "resolved"
             cp.resolution = req.resolution
             state.status = "running"
+            state.audit.append(AuditEvent(
+                node="human_review",
+                event_type="human_action",
+                details="Resolved {} checkpoint".format(cp.type),
+            ))
             return {"status": "resolved", "checkpoint_id": checkpoint_id}
     raise HTTPException(status_code=404, detail="Checkpoint not found")
 
@@ -79,11 +130,12 @@ def get_preauth_letter(case_id: str, insurer: str):
     match = next((p for p in state.preauth if p["insurer"].lower() == insurer.lower()), None)
     if not match:
         raise HTTPException(status_code=404, detail=f"No pre-auth draft for {insurer}")
+    claim = next((item for item in state.claims if item.get("claim_id") == "CLM-AARAV-ACL"), {})
     content = build_preauth_letter_text(
         insurer=match["insurer"],
         designation=match["coverage_designation"],
-        patient_name="Aarav Sen",
-        estimated_total_paise=45000000,
+        patient_name=claim.get("patient") or "Aarav Sen",
+        estimated_total_paise=claim.get("billed_paise") or 0,
         missing_fields=match.get("missing_fields", []),
     )
     return {"insurer": match["insurer"], "status": match["status"], "content": content}

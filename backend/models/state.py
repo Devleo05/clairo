@@ -55,6 +55,9 @@ class CaseState(BaseModel):
     user_query: str = ""
     plan: List[PlanStep] = Field(default_factory=list)
     claims: List[Dict[str, Any]] = Field(default_factory=list)
+    documents: List[Dict[str, Any]] = Field(default_factory=list)
+    document_confirmations: Dict[str, List[str]] = Field(default_factory=dict)
+    document_reviews: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
     cob_decisions: List[Dict[str, Any]] = Field(default_factory=list)
     calculations: List[Dict[str, Any]] = Field(default_factory=list)
     validations: List[ValidationResult] = Field(default_factory=list)
