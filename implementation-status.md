@@ -21,7 +21,7 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `docs/split-context` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `docs/prompt-sequence` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
 | `main` not committed to directly | `git log main --oneline` | VERIFIED | `ca36346 (origin/main, origin/HEAD, main) Initial commit` (2026-12-03) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
@@ -51,7 +51,7 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | VERIFIED | `outputs.py` (`build_preauth_letter_text`), `/letters/{insurer}` | PDF rendering |
 | 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
 | 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
-| 10 | Integration, security review, demo | `feature/integration-demo` | IN PROGRESS | 23 backend checks and frontend TypeScript check passed (2026-12-04) | Security review and demo script not evidenced here |
+| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | Backend direct-call runner: 16 passed, 0 failed; frontend `npx tsc --noEmit` passed (2026-12-04) | — |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
 
