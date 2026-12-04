@@ -2,13 +2,37 @@
 
 Use the bundled synthetic files. The insurers, clinical records and payments in this guide are fictional.
 
+## Before you start · Fresh install
+
+1. Install Python 3.12, Node.js LTS (22.13+ or 24+) and [Tesseract with English data](https://tesseract-ocr.github.io/tessdoc/Installation.html).
+2. In a PowerShell window, run:
+
+   ```powershell
+   git clone https://github.com/Devleo05/duco-agent-ai-assessment.git
+   Set-Location duco-agent-ai-assessment
+   py -3.12 -m venv backend/venv
+   & backend/venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+   npm --prefix frontend ci
+   ```
+
+3. Verify Tesseract. Adjust its directory if your installer used a different one.
+
+   ```powershell
+   $env:Path = "C:/Program Files/Tesseract-OCR;$env:Path"
+   tesseract --version
+   tesseract --list-langs
+   ```
+
+   The commands should return a version and list the language `eng`.
+
+4. For the offline audio demo, use Windows with Microsoft Mark and Microsoft Heera available to Windows Speech. An unavailable voice may appear disabled. The transcript remains available.
+
 ## Required 1 · Open the application
 
 1. Open [the dashboard](http://localhost:3017) if the demo is already running. You should see **Coverage coordination** and **Case intake**.
-2. To start from a stopped app, open a PowerShell window and run:
+2. To start from a stopped app, open PowerShell at the repository root and run:
 
    ```powershell
-   Set-Location 'D:/Me/Work/Projects/dev-prudential/duco-agent-ai-assessment'
    $env:Path = "C:/Program Files/Tesseract-OCR;$env:Path"
    $env:DUCO_TTS = "windows"
    $env:DUCO_DASHBOARD_ORIGINS = "http://localhost:3017"
@@ -17,16 +41,17 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
    Leave it open. [API health](http://127.0.0.1:8017/health) should return `{"status":"ok"}`.
 
-3. Open a second PowerShell window and run:
+3. Open a second PowerShell window at the repository root and run:
 
    ```powershell
-   Set-Location 'D:/Me/Work/Projects/dev-prudential/duco-agent-ai-assessment'
    $env:NEXT_PUBLIC_API_BASE = "http://127.0.0.1:8017"
    npm --prefix frontend run build
    npm --prefix frontend run start -- --hostname 127.0.0.1 --port 3017
    ```
 
    Open [the dashboard](http://localhost:3017) in Chrome or Edge. For a fresh install, see [README.md](README.md).
+
+![Starting dashboard](docs/assets/case-intake.webp)
 
 ## Required 2 · Check light and dark mode
 
@@ -40,7 +65,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 1. In **Case intake**, click **Choose Files**. Open this folder:
 
    ```text
-   D:/Me/Work/Projects/dev-prudential/duco-agent-ai-assessment/mock_data/inputs
+   mock_data/inputs
    ```
 
 2. Select all four files:
@@ -72,7 +97,9 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
    - Aarav’s supplied request under the transcript file. The case should identify surgery, physical therapy, payer order, patient cost and preauthorization.
    - Both Insurer1 and Insurer2 in **Agent Audit Trail**, with eligibility calls for surgery codes 29888 and 29881.
 
-## Required 4 · Check the dashboard, PDFs and audio
+![Human review with an estimate checkpoint](docs/assets/human-review.webp)
+
+## Required 4 · Check the dashboard and PDFs
 
 1. Under **Household financial breakdown**, compare the dashboard with this table:
 
@@ -90,8 +117,18 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
    - Both show the surgery CPTs, ₹4,50,000 estimate, MRI evidence, missing details and **DRAFT - NOT SUBMITTED - NOT APPROVED**.
 
 5. In either insurer panel, click **Submit mock request**, then **Check mock status**. Expect **Mock status: pending**. The PDF remains a draft.
-6. Select **Generate Patient Briefing** and click **Play**. Listen for the payer order, three lakh fifty-two thousand rupees, sixty-eight thousand six hundred rupees, estimated out-of-pocket cost of twenty-nine thousand four hundred rupees, and the undetermined PT or household result.
-7. Use the icon named **Pause** to pause and **Replay** to start from the beginning. Try the seek bar, volume and mute controls. Open **Transcript** to read the text or select **Download briefing audio** to save the WAV.
+## Required 5 · Compare and play the voices
+
+1. In **Patient Audio Briefing**, the male icon (**Male voice**) starts selected. This is Mark. The female icon (**Female voice**) uses Microsoft Heera for the alternate delivery of the household briefing.
+2. Select **Preview voice**. Listen to the short sample. Select **Stop preview** if you want to stop it early.
+3. Select **Generate Patient Briefing** and click **Play**. Listen for the payer order, three lakh fifty-two thousand rupees, sixty-eight thousand six hundred rupees, estimated out-of-pocket cost of twenty-nine thousand four hundred rupees, and the undetermined PT or household result.
+4. Use the icon named **Pause** to pause and **Replay** to start from the beginning. Try the seek bar, volume and mute controls. Open **Transcript** to read the text or select **Download briefing audio** to save the WAV.
+
+5. Select the female icon and preview it. The previous briefing player should clear. Select **Generate Patient Briefing** again. Play it and listen for a different voice with the same figures.
+6. Open **Transcript** during playback. The current segment is highlighted on supported Windows voices. Close the transcript and use **Download briefing audio**. Open the saved WAV in your media player and listen.
+7. The selected voice remains after reload while installed. A reload returns to case intake, so finish checking your downloads first.
+
+![Selectable patient audio with transcript](docs/assets/audio-briefing.webp)
 
 ## Optional · Recovery and advanced checks
 
@@ -105,7 +142,16 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
    ```
 
    Expect **Deductible rollover verified**. This separate synthetic example has two ₹100 bills in one policy period. Primary / secondary / patient payments are ₹56 / ₹14.50 / ₹29.50 for the first, then ₹80 / ₹10 / ₹10 for the second. A new policy period starts with the first split again. The Sen dashboard displays estimates.
-5. **Transcript fallback.** Restart the API without `DUCO_TTS`, run the Sen scenario and select **Generate Patient Briefing**. The transcript should appear with an audio unavailable explanation. Restore `DUCO_TTS=windows` to hear the demo again.
+5. **Transcript fallback.** Stop the API, run `Remove-Item Env:DUCO_TTS -ErrorAction SilentlyContinue`, then restart it without the speech flag, run the Sen scenario and select **Generate Patient Briefing**. The transcript should appear with an audio unavailable explanation. Restore `DUCO_TTS=windows` to hear the demo again.
+
+### Optional reference · What the advanced checks prove
+
+| Check | Expected result |
+|---|---|
+| Missing MRI | Review identifies the missing input and outputs stay unavailable until recovery. |
+| Insurer timeout | Lookup reports a blocked state and retry completes the case without reuploading. |
+| Rollover | Same-period balances carry to the second claim. The new period resets balances. |
+| Speech unavailable | The briefing still has text with a clear audio unavailable message. |
 
 ## Final manual checklist
 
@@ -115,6 +161,6 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 - [ ] Priya and household patient responsibility stay undetermined.
 - [ ] Consolidated report and both separate draft PDFs opened and checked.
 - [ ] Mock request status checked without implying real approval.
-- [ ] Briefing heard. Pause, replay and transcript checked.
+- [ ] Both voices previewed and generated. Pause, replay, seek, audio download and transcript checked.
 - [ ] Light and dark are readable. Theme survives refresh. Keyboard focus is visible.
 - [ ] Timeout recovery and separate rollover checked if demonstrating advanced behavior.
