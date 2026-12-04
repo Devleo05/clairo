@@ -1,19 +1,12 @@
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const Module = require("node:module");
-const path = require("node:path");
-const ts = require("typescript");
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
 
-const sourcePath = path.resolve(__dirname, "../src/app/costFlow.ts");
-const source = fs.readFileSync(sourcePath, "utf8");
+const source = readFileSync(new URL("../src/app/costFlow.ts", import.meta.url), "utf8");
 const compiled = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
 }).outputText;
-const loaded = new Module(sourcePath, module);
-loaded.filename = sourcePath;
-loaded.paths = Module._nodeModulePaths(path.dirname(sourcePath));
-loaded._compile(compiled, sourcePath);
-const { buildCostFlow } = loaded.exports;
+const { buildCostFlow } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 
 const aarav = buildCostFlow({
   status: "estimated",

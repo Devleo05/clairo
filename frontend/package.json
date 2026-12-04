@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:cost-flow": "node tests/test-cost-flow.cjs",
+    "test:cost-flow": "node tests/test-cost-flow.mjs",
     "test:browser": "node tests/test-dashboard-browser.mjs",
     "test:briefing": "node tests/test-briefing-browser.mjs"
   },

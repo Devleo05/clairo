@@ -279,6 +279,9 @@ def _preauth_document_parameters(state: CaseState, claim: Dict[str, Any], match:
     if findings and isinstance(findings[0], dict):
         findings = [item.get("text", "MISSING") for item in findings]
     line_items = [item for item in claim.get("line_items", []) if item["code"] in claim.get("cpts", [])]
+    sources = {doc["document_type"]: doc["source_filename"] for doc in state.documents}
+    mri_source = sources.get("mri_report", "Sen scenario MRI fixture")
+    estimate_source = sources.get("surgeon_estimate", "Sen scenario surgeon estimate fixture")
     return {
         "designation": match["coverage_designation"],
         "patient_name": claim.get("patient"),
@@ -288,6 +291,9 @@ def _preauth_document_parameters(state: CaseState, claim: Dict[str, Any], match:
         "line_items": line_items,
         "member_id": match["member_id"],
         "policy_id": match["policy_id"],
+        "policyholder_name": match["policyholder_name"],
+        "mri_source": mri_source,
+        "estimate_source": estimate_source,
     }
 
 

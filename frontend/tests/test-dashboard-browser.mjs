@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,9 +9,13 @@ const origin = process.env.DUCO_TEST_ORIGIN || "http://localhost:3000";
 const fixtures = fileURLToPath(new URL("../../mock_data/inputs/", import.meta.url));
 const artifactDir = process.env.DUCO_ARTIFACT_DIR || await mkdtemp(join(tmpdir(), "duco-browser-"));
 const names = ["aarav_mri_report.pdf", "surgeon_estimate.jpg", "priya_pt_invoice.png", "user_query.txt"];
-const browser = await chromium.launch(process.env.DUCO_BROWSER_PATH
-  ? { executablePath: process.env.DUCO_BROWSER_PATH }
-  : { channel: process.env.DUCO_BROWSER_CHANNEL || "msedge" });
+const verifySpeech = process.env.DUCO_VERIFY_BROWSER_AUDIO === "1";
+const browser = await chromium.launch({
+  ...(process.env.DUCO_BROWSER_PATH
+    ? { executablePath: process.env.DUCO_BROWSER_PATH }
+    : { channel: process.env.DUCO_BROWSER_CHANNEL || "msedge" }),
+  ...(verifySpeech ? { ignoreDefaultArgs: ["--mute-audio"] } : {}),
+});
 const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1365, height: 900 } });
 page.setDefaultTimeout(20000);
 const errors = [];
@@ -78,10 +82,13 @@ try {
   const tableToggle = surgery.getByText("View values as a table");
   await tableToggle.focus();
   await page.keyboard.press("Enter");
+  assert.match(await surgery.getByRole("table").innerText(), /₹4,50,000/);
   assert.match(await surgery.getByRole("table").innerText(), /₹29,400/);
   assert.match(await surgery.getByRole("table").innerText(), /₹3,52,000/);
   assert.match(await surgery.getByRole("table").innerText(), /₹68,600/);
-  assert.match(await page.getByRole("region", { name: "Priya Sen cost flow" }).innerText(), /Cannot be determined/);
+  const pt = await page.getByRole("region", { name: "Priya Sen cost flow" }).innerText();
+  assert.match(pt, /₹30,000/);
+  assert.match(pt, /Cannot be determined/);
   assert.match(await page.locator("main").innerText(), /Insurer2 eligibility CPT 29888 attempt 1: HTTP 200/);
 
   await page.screenshot({ path: join(artifactDir, "desktop-dashboard.png") });
@@ -92,6 +99,40 @@ try {
   await page.getByText("Mock status: pending").waitFor();
   await page.getByRole("button", { name: "Check mock status" }).click();
   await page.getByText("Mock status: pending").waitFor();
+
+  if (verifySpeech) {
+    const [response] = await Promise.all([
+      page.waitForResponse((result) => result.url().endsWith("/audio")),
+      page.getByRole("button", { name: "Generate Patient Briefing" }).click(),
+    ]);
+    const briefing = await response.json();
+    assert.equal(briefing.audio_available, true);
+    assert.match(briefing.transcript, /₹3,52,000.*₹68,600.*₹29,400.*₹30,000.*₹4,80,000/);
+    assert.match(briefing.transcript, /Insurer2: pending/);
+    const speech = Buffer.from(briefing.audio_data, "base64");
+    assert.equal(speech.subarray(8, 12).toString(), "WAVE");
+    await writeFile(join(artifactDir, "case-briefing.wav"), speech);
+    await page.locator("audio").waitFor({ state: "attached" });
+    await page.evaluate(() => {
+      const audio = document.querySelector("audio");
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      context.createMediaElementSource(audio).connect(analyser);
+      analyser.connect(context.destination);
+      window.caseSpeechQA = { context, analyser };
+      document.addEventListener("click", () => void context.resume(), { once: true });
+    });
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await page.waitForFunction(() => {
+      const { context, analyser } = window.caseSpeechQA;
+      const samples = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(samples);
+      const audio = document.querySelector("audio");
+      return context.state === "running" && !audio.muted && audio.currentTime > 1.2
+        && samples.some((value) => Math.abs(value) > 0.01);
+    });
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+  }
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
