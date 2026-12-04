@@ -119,7 +119,11 @@ try {
 
   await processed.getByText("aarav_mri_report.pdf").click();
   await processed.getByText("Medial meniscus tear", { exact: false }).waitFor();
-  if (theme) await page.screenshot({ path: join(artifactDir, "review-dashboard.png") });
+  if (theme) {
+    await page.getByRole("heading", { name: "Human review required" }).evaluate((element) =>
+      window.scrollTo(0, element.getBoundingClientRect().top + scrollY - 36));
+    await page.screenshot({ path: join(artifactDir, "review-dashboard.png") });
+  }
   const estimateReview = page.getByRole("region", { name: /^(amount confirmation|total mismatch)$/i })
     .filter({ hasText: "surgeon_estimate.jpg" });
   await estimateReview.getByLabel("Verified total in whole rupees").fill("2450000");
@@ -168,6 +172,12 @@ try {
   await checkViewport();
   await household.evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top + scrollY - 24));
   await page.screenshot({ path: join(artifactDir, "desktop-dashboard.png") });
+  if (theme === "light") {
+    await page.getByRole("switch", { name: "Dark mode", exact: true }).evaluate((button) => button.click());
+    await page.waitForFunction(() => document.documentElement.dataset.theme === "dark"
+      && !document.documentElement.classList.contains("theme-changing"));
+    await page.screenshot({ path: join(artifactDir, "dark-dashboard.png") });
+  }
   await captureDownload("Download case report PDF", "case-report.pdf");
   await captureDownload("Download Insurer1 PDF", "insurer1.pdf");
   await captureDownload("Download Insurer2 PDF", "insurer2.pdf");
@@ -208,6 +218,16 @@ try {
         && samples.some((value) => Math.abs(value) > 0.01);
     });
     await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await page.getByText("Transcript", { exact: true }).click();
+    await page.getByRole("heading", { name: "Patient Audio Briefing" }).evaluate((element) =>
+      window.scrollTo(0, element.getBoundingClientRect().top + scrollY - 36));
+    if (theme) await page.screenshot({ path: join(artifactDir, "audio-dashboard.png") });
+    const [audioDownload] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Download briefing audio" }).click(),
+    ]);
+    assert.match(audioDownload.suggestedFilename(), /[.]wav$/);
+    assert.equal(await audioDownload.failure(), null);
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
