@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -11,17 +9,9 @@ from backend.models.state import AuditEvent, CaseState, HumanCheckpoint, PlanSte
 from backend.services.calculation import calculate_claim
 from backend.services.cob import evaluate_cob_rules
 from backend.services.extraction import validate_cpt_code
+from backend.services.insurers import InsurerClient, InsurerError
+from backend.services.money import paise_to_inr_str
 from backend.services.intake import claims_from_documents, parse_query_intents
-
-ROOT = Path(__file__).resolve().parents[2]
-POLICIES_DIR = ROOT / "mock_data" / "policies"
-
-
-def _load_policies() -> tuple[dict[str, Any], dict[str, Any]]:
-    pol_a = json.loads((POLICIES_DIR / "insurer1_plan_a.json").read_text())
-    pol_b = json.loads((POLICIES_DIR / "insurer2_plan_b.json").read_text())
-    return pol_a, pol_b
-
 
 def _log(state: CaseState, node: str, event_type: str, details: str) -> None:
     state.audit.append(AuditEvent(node=node, event_type=event_type, details=details))
@@ -266,8 +256,12 @@ def run_case_workflow(
     state: CaseState,
     simulate_low_confidence: bool = False,
     simulate_total_mismatch: bool = False,
+    insurer_scenario: str | None = None,
 ) -> CaseState:
     """Execute the conditional multi-agent graph until completion or HITL checkpoint."""
+    if state.current_node == "done" or state.status == "awaiting_human":
+        return state
+
     clinical_documents = [doc for doc in state.documents if doc.get("document_type") != "user_query"]
     transcript = next((doc["transcript"] for doc in state.documents if doc.get("document_type") == "user_query"), None)
     if not state.plan:
@@ -297,9 +291,13 @@ def run_case_workflow(
                     "stated_total_paise": 45000000 if not simulate_total_mismatch else 40000000,
                     "computed_total_paise": 45000000,
                     "cpts": ["29888", "29881"],
+                    "line_items": [
+                        {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
+                        {"code": "29881", "description": "Knee arthroscopy, with meniscectomy", "amount_rupees": 100000},
+                    ],
                     "diagnoses": [
-                        {"text": "Complete tear of the anterior cruciate ligament (ACL)", "icd10": None, "provenance": "extracted"},
-                        {"text": "Medial meniscus tear", "icd10": None, "provenance": "extracted"},
+                        {"text": "Complete tear of the anterior cruciate ligament (ACL)", "icd10": None, "provenance": "assignment_fact"},
+                        {"text": "Medial meniscus tear", "icd10": None, "provenance": "assignment_fact"},
                     ],
                 },
                 {
@@ -375,114 +373,144 @@ def run_case_workflow(
         state.plan[1].status = "done"
         state.current_node = "cob_decision"
 
-    # 3. COB Decision
-    pol_a, pol_b = _load_policies()
-    if state.current_node == "cob_decision":
-        patients = [claim.get("patient") for claim in state.claims]
-        aarav_name = next((name for name in patients if name and name.startswith("Aarav")), "Aarav Sen")
-        priya_name = next((name for name in patients if name and name.startswith("Priya")), "Priya Sen")
-        state.cob_decisions = [
-            evaluate_cob_rules(aarav_name, pol_a, pol_b),
-            evaluate_cob_rules(priya_name, pol_a, pol_b),
-        ]
-        _log(state, "cob_decision", "decision", "Evaluated COB rules for Aarav Sen and Priya Sen")
-        state.plan[2].status = "done"
-        state.current_node = "calculation"
-
-    # 4. Deterministic Calculation + Validation
-    if state.current_node == "calculation":
-        aarav_claim = next((claim for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), {})
-        priya_claim = next((claim for claim in state.claims if claim.get("claim_id") == "CLM-PRIYA-PT"), {})
-        if clinical_documents:
-            aarav_amount = aarav_claim.get("billed_paise")
-            aarav_cpts = aarav_claim.get("cpts", [])
-            if aarav_amount is None or not aarav_cpts or not aarav_claim.get("diagnoses"):
-                missing = []
-                if aarav_amount is None:
-                    missing.append("estimate_total")
-                if not aarav_cpts:
-                    missing.append("human_confirmed_cpt_codes")
-                if not aarav_claim.get("diagnoses"):
-                    missing.append("clinical_findings")
-                aarav_calc = {
-                    "claim_id": "CLM-AARAV-ACL", "currency": "INR", "money_unit": "paise",
-                    "billed_paise": aarav_amount, "status": "cannot_determine",
-                    "missing_fields": missing, "invariants_passed": True,
-                }
-            else:
-                aarav_calc = calculate_claim(
-                    claim_id="CLM-AARAV-ACL", billed_paise=aarav_amount,
-                    primary_policy=pol_b, secondary_policy=pol_a, required_cpts=aarav_cpts,
-                )
-            priya_missing = list(priya_claim.get("missing_fields", []))
-            priya_amount = priya_claim.get("billed_paise")
-            if priya_missing or priya_amount is None:
-                if priya_amount is None:
-                    priya_missing.append("invoice_total")
-                priya_calc = {
-                    "claim_id": "CLM-PRIYA-PT", "currency": "INR", "money_unit": "paise",
-                    "billed_paise": priya_amount, "status": "cannot_determine",
-                    "missing_fields": priya_missing, "invariants_passed": True,
-                }
-            else:
-                priya_calc = calculate_claim(
-                    claim_id="CLM-PRIYA-PT", billed_paise=priya_amount,
-                    primary_policy=pol_a, secondary_policy=pol_b,
-                    required_cpts=priya_claim.get("cpts", []),
-                )
-        else:
-            aarav_calc = calculate_claim(
-                claim_id="CLM-AARAV-ACL", billed_paise=45000000,
-                primary_policy=pol_b, secondary_policy=pol_a, required_cpts=["29888", "29881"],
-            )
-            priya_calc = calculate_claim(
-                claim_id="CLM-PRIYA-PT", billed_paise=3000000,
-                primary_policy=pol_a, secondary_policy=pol_b, required_cpts=["97110"],
-            )
-        state.calculations = [aarav_calc, priya_calc]
-        if not aarav_calc.get("invariants_passed", False):
-            state.status = "blocked"
-            _log(state, "calculation", "validation", "Calculation invariant failed; blocked")
-            return state
-        state.validations.append(
-            ValidationResult(validation_id=str(uuid.uuid4()), check="math", result="pass", details="All invariants passed")
-        )
-        state.plan[3].status = "done"
-        state.current_node = "preauth_drafts"
-
-    # 5. Pre-Auth Letter Drafts (never claims approval)
-    if state.current_node == "preauth_drafts" and state.plan[4].status == "skipped":
-        state.current_node = "done"
-        state.status = "completed"
+    if state.current_node != "cob_decision":
         return state
-    if state.current_node == "preauth_drafts":
-        aarav_billed = next((claim.get("billed_paise") for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), 45000000)
-        missing_amount = aarav_billed is None
-        total_label = "MISSING" if missing_amount else "₹{:,.0f}".format(aarav_billed / 100)
-        aarav_missing_fields = ["icd10", "member_id", "surgeon", "hospital"]
-        if missing_amount:
-            aarav_missing_fields.append("estimated_total")
-        state.preauth = [
-            {
-                "insurer": "Insurer2",
-                "coverage_designation": "primary",
-                "status": "draft",
-                "status_source": "none",
-                "missing_fields": aarav_missing_fields,
-                "letter_summary": "Pre-auth draft for Insurer2 (Plan B, Primary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
-            },
-            {
-                "insurer": "Insurer1",
-                "coverage_designation": "secondary",
-                "status": "draft",
-                "status_source": "none",
-                "missing_fields": aarav_missing_fields,
-                "letter_summary": "Pre-auth draft for Insurer1 (Plan A, Secondary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
-            },
-        ]
-        state.plan[4].status = "done"
-        state.status = "completed"
-        state.current_node = "done"
-        _log(state, "preauth_drafts", "decision", "Generated two insurer-specific pre-auth drafts with missing fields flagged")
 
+    # Keep calculations and drafts private until every case-level gate succeeds.
+    state.status = "running"
+    state.cob_decisions = []
+    state.calculations = []
+    state.preauth = []
+    client = InsurerClient(lambda details: _log(state, "insurer_lookup", "tool_call", details), insurer_scenario)
+    lookups = []
+    try:
+        for claim in state.claims:
+            policies = client.lookup(claim["patient"], claim["cpts"])
+            decision = evaluate_cob_rules(claim["patient"], *policies.values())
+            lookups.append((claim, policies, decision))
+    except InsurerError as exc:
+        return _block_release(state, "insurer_lookup", str(exc))
+
+    _reflect(state, "insurer_lookup", "pass", "Verified policy, membership, eligibility, coverage, benefits and rules")
+    state.cob_decisions = [decision for _, _, decision in lookups]
+    if any(decision["status"] != "determined" for _, _, decision in lookups):
+        return _block_release(state, "cob_decision", "Conflicting or incomplete COB rules require review of insurer configuration")
+    state.plan[2].status = "done"
+    _reflect(state, "cob_decision", "pass", "Resolved one primary and one secondary payer per claim")
+
+    calculations = []
+    drafts = []
+    for claim, policies, decision in lookups:
+        primary = policies[decision["primary"]["insurer"]]
+        secondary = policies[decision["secondary"]["insurer"]]
+        calculation = _calculate_verified_claim(claim, primary, secondary)
+        calculations.append(calculation)
+        if not calculation["invariants_passed"]:
+            return _block_release(state, "calculation", "Payment reconciliation failed")
+        if claim["kind"] != "surgery" or calculation["status"] != "estimated":
+            continue
+        if state.plan[4].status == "skipped":
+            continue
+        for role, policy in (("primary", primary), ("secondary", secondary)):
+            requirements = policy["preauth_requirements"]
+            unknown = [cpt for cpt, required in requirements.items() if required is None]
+            missing = ["icd10", "surgeon", "hospital"]
+            missing.extend(f"preauth_requirement:{cpt}" for cpt in unknown)
+            insurer = policy["insurer"]
+            drafts.append({
+                "insurer": insurer, "coverage_designation": role, "status": "draft",
+                "status_source": "none", "missing_fields": missing,
+                "member_id": policy["member_id"], "policy_id": policy["policy_id"],
+                "requirements_by_cpt": requirements, "policy_config_version": policy["config_version"],
+                "letter_summary": (
+                    f"Pre-auth draft for {insurer} ({policy['plan']}, {role}) - "
+                    f"Aarav Sen ACL reconstruction, est. {paise_to_inr_str(claim['billed_paise'])}. "
+                    f"Missing: {', '.join(missing)}."
+                ),
+            })
+
+    state.plan[3].status = "done"
+    _reflect(state, "math", "pass", "Reconciled payable estimates and retained explicit unknown outcomes")
+    state.calculations = calculations
+    state.preauth = drafts
+    if state.plan[4].status != "skipped":
+        state.plan[4].status = "done"
+    _reflect(state, "output_release", "pass", "Released validated estimates and grounded draft metadata")
+    state.current_node = "done"
+    state.status = "completed"
     return state
+
+
+def _reflect(state: CaseState, check: str, result: str, details: str, action: str = "none") -> None:
+    state.validations.append(ValidationResult(
+        validation_id=str(uuid.uuid4()), check=check, result=result,
+        details=details, triggered_action=action,
+    ))
+    _log(state, check, "validation", details)
+
+
+def _block_release(state: CaseState, check: str, details: str) -> CaseState:
+    state.status = "blocked"
+    state.current_node = "cob_decision"
+    state.plan[2].status = "pending"
+    state.calculations = []
+    state.preauth = []
+    _reflect(state, check, "fail", details, "review_insurer_data_and_retry")
+    return state
+
+
+def _calculate_verified_claim(claim: dict, primary: dict, secondary: dict) -> dict:
+    missing = list(claim.get("missing_fields", []))
+    billed = claim.get("billed_paise")
+    cpts = claim["cpts"]
+    if billed is None:
+        missing.append("estimate_total" if claim["kind"] == "surgery" else "invoice_total")
+    if not cpts and claim["kind"] == "surgery":
+        missing.append("human_confirmed_cpt_codes")
+    if claim["kind"] == "surgery" and not claim.get("diagnoses"):
+        missing.append("clinical_findings")
+    if claim["kind"] == "physical_therapy":
+        if not claim.get("diagnoses") and "icd10" not in missing:
+            missing.append("icd10")
+        if not cpts and "pt_treatment_coverage" not in missing:
+            missing.append("pt_treatment_coverage")
+
+    excluded_codes = set()
+    if not missing:
+        contribution = secondary["cob_rules"]["secondary_contribution"]
+        if contribution.get("method") not in {"standard_on_remaining_balance", "no_secondary_benefit"}:
+            missing.append("supported_secondary_contribution_method")
+        elif contribution["method"] == "standard_on_remaining_balance" and (
+            any(contribution.get(term) is not True for term in (
+                "applies_own_deductible", "applies_own_coinsurance", "applies_own_copay"
+            ))
+            or contribution.get("cap") != "min(own_benefit, remaining_eligible_after_primary)"
+            or secondary["cob_rules"]["restrictions"].get("secondary_excludes_copay_already_paid_by_member") is not False
+        ):
+            missing.append("supported_secondary_contribution_terms")
+        for cpt in cpts:
+            primary_covered = primary["treatment_coverage"].get(cpt, {}).get("covered")
+            secondary_covered = secondary["treatment_coverage"].get(cpt, {}).get("covered")
+            if primary_covered is None:
+                missing.append(f"primary_coverage:{cpt}")
+            if secondary_covered is None:
+                missing.append(f"secondary_coverage:{cpt}")
+            if primary_covered is False and secondary_covered is False:
+                excluded_codes.add(cpt)
+            elif {primary_covered, secondary_covered} == {False, True}:
+                missing.append(f"payer_specific_exclusion_allocation:{cpt}")
+        if primary["exclusions"] or secondary["exclusions"]:
+            missing.append("configured_exclusion_evaluation")
+
+    if missing:
+        return {
+            "claim_id": claim["claim_id"], "currency": "INR", "money_unit": "paise",
+            "billed_paise": billed, "status": "cannot_determine",
+            "missing_fields": missing, "invariants_passed": True,
+        }
+    excluded_paise = sum(item["amount_rupees"] * 100 for item in claim.get("line_items", [])
+                         if item["code"] in excluded_codes)
+    return calculate_claim(
+        claim["claim_id"], billed, primary, secondary, excluded_paise=excluded_paise,
+        required_cpts=[cpt for cpt in cpts if cpt not in excluded_codes],
+    )

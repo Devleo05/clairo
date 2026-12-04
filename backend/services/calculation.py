@@ -56,8 +56,10 @@ def calculate_claim(
     missing: list[str] = []
     for cpt in required_cpts or []:
         cov = primary_policy.get("treatment_coverage", {}).get(cpt, {})
-        if cov.get("covered") is None:
+        if cov.get("covered") is not True:
             missing.append(f"primary_coverage:{cpt}")
+        if secondary_policy.get("treatment_coverage", {}).get(cpt, {}).get("covered") is not True:
+            missing.append(f"secondary_coverage:{cpt}")
 
     if missing:
         return {

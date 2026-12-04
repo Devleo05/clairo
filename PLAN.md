@@ -73,8 +73,8 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 | Scope | State |
 |---|---|
 | Takeover audit | Complete. Review pending. |
-| A | Implemented on `feature/audited-intake`. Candidate verification recorded below. |
-| B | Awaiting review and merge of A. |
+| A | Reviewed and merged in PR #32. |
+| B | Implemented on `feature/insurer-workflow-integration`. Review and merge pending. |
 | C | Blocked on fictional policy semantics. |
 | D | Pending A–C. |
 | E | Blocked on OD-16 and prerequisite integration. |
@@ -88,3 +88,12 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 - Accepted audit assumptions for this candidate: the built-in Sen demo retains its current plan when no transcript file is uploaded. Invoice notes and service dates use fixture-oriented extraction. Unavailable or irreconcilable clinical evidence must be replaced. Browser acceptance remains scheduled for D, and insurer and calculation defects remain scheduled for B/C.
 
 - Milestone A gate on 2026-12-04: two consecutive backend runs with real Tesseract each passed 49 checks, with zero skips or failures. Tracked fixture binaries remained unchanged and pip check passed. The candidate contains backend and test changes only.
+
+### Milestone B candidate
+
+- The case uses typed HTTP requests to both fictional insurers through an in-process ASGI transport, exercising the same mock routes without another local service. Policy, membership, eligibility, coverage, benefits, COB rules and CPT-specific requirements are validated and audited. GET requests retry transient failures once with a bounded attempt time. Mock submissions are explicit and deduplicated per case run and insurer.
+- Workflow branches block invalid insurer data and conflicting COB rules before releasing estimates, downloads or audio. Reversed rules drive both payer calculations and draft roles. Calculation invariants apply to both claims. If uploads change while lookup is in flight, the old run cannot publish.
+- Shared CPT exclusions reduce the eligible amount. Payer-specific exclusion allocation and unsupported terms return an explicit unknown until the fictional policy semantics are agreed in C. The Sen oracle and Priya's unknown responsibility remain intact.
+- Case API submission and polling use `POST/GET /api/cases/{case_id}/preauthorizations/{insurer}`. Responses track mock pending, approved, rejected and clarification states. Downloaded clinical letters remain drafts and the audio transcript reports separate mock status. Browser controls for the status workflow remain in D.
+
+- Milestone B gate on 2026-12-04: 55 backend checks passed with real OCR, zero skipped or failed. This preserves the 49 prior checks and adds six case API regressions. Pip check passed and tracked fixtures were unchanged.
