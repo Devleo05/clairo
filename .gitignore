@@ -15,6 +15,7 @@ venv/
 # Next.js
 frontend/node_modules/
 frontend/.next/
+frontend/.next-launcher/
 frontend/out/
 frontend/build/
 

@@ -1,0 +1,7 @@
+{
+  "name": "duco-agent-ai-assessment",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/start-local.mjs"
+  }
+}
