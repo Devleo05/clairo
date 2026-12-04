@@ -87,6 +87,8 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `chore/integration-demo` | `chore: complete integration demo readiness` (`4126b04`) | Yes | #24 open (stacked on #22) | 43 backend checks passed, 1 optional Tesseract check skipped; cost-flow test, TypeScript, live API/PDF/audio/HITL smoke and Chrome review passed |
 | 2026-12-04 | `chore/integration-demo` | `docs: record final integration PR and checks` (`d6888b0`) | Yes | #24 open (stacked on #22) | Recorded final verification and PR state |
 | 2026-12-04 | `chore/integration-demo` | `docs: clarify estimate and HITL demo steps` (`22fd633`) | Yes | #24 open (stacked on #22) | Added the `450000` total prompt guidance, missing-MRI recovery, and checkpoint-specific instructions |
+| 2026-12-04 | `chore/integration-demo` | `docs: log HITL demo clarification` (`2f8021e`) | Yes | #24 open (stacked on #22) | Recorded the HITL walkthrough update |
+| 2026-12-04 | `chore/integration-demo` | `docs: clarify OCR and integration gaps` (`0ef39dc`) | Yes | #24 open (stacked on #22) | Explained the separate Tesseract requirement and documented unintegrated mock APIs, query fixture, and open deductible rollover |
 
 ## 6. Test status
 
