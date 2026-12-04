@@ -2,6 +2,7 @@
 
 import uuid
 from pathlib import Path
+from unittest import SkipTest
 
 from fastapi.testclient import TestClient
 
@@ -10,7 +11,7 @@ from backend.api.cases import _CASES
 from backend.main import app
 from backend.models.state import CaseState
 from backend.services.document_structuring import structure_document
-from backend.services.extraction import extract_document_text
+from backend.services.extraction import _tesseract_module, extract_document_text
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,6 +82,8 @@ def _resolve_all(state):
             checkpoint.resolution = {"confirmed": True}
         elif key == "total_mismatch":
             checkpoint.resolution = {"confirmed_total_rupees": 450000}
+        elif key == "amount_confirmation":
+            checkpoint.resolution = {"confirmed_total_rupees": 30000}
         elif key in {"missing_diagnosis", "missing_coverage"}:
             checkpoint.resolution = {"acknowledge_missing": True}
         else:
@@ -111,6 +114,39 @@ def test_uploaded_documents_pause_then_resume_to_source_derived_results():
     assert any(event.event_type == "decision" and "uploaded structured" in event.details for event in final.audit)
     assert any(event.event_type == "human_action" for event in final.audit)
     assert final.documents[0]["findings"][0]["source_filename"] == "aarav_mri_report.pdf"
+
+
+def test_real_ocr_amount_conflicts_block_claim_calculation_until_confirmed():
+    _, unavailable_reason = _tesseract_module()
+    if unavailable_reason:
+        raise SkipTest(unavailable_reason)
+    names = ("aarav_mri_report.pdf", "surgeon_estimate.jpg", "priya_pt_invoice.png")
+    documents = [
+        structure_document(extract_document_text(name, (ROOT / "mock_data/inputs" / name).read_bytes()))
+        .model_dump(mode="json")
+        for name in names
+    ]
+    state = run_case_workflow(_new_state(documents))
+
+    assert state.status == "awaiting_human"
+    assert state.calculations == []
+    invoice_review = next(cp for cp in state.human_checkpoints
+                          if cp.evidence[0].get("key") == "amount_confirmation"
+                          and cp.evidence[0].get("source_filename") == "priya_pt_invoice.png")
+    assert 30000 in invoice_review.evidence[0]["candidate_totals_rupees"]
+    estimate_review = next(cp for cp in state.human_checkpoints
+                           if cp.evidence[0].get("key") == "total_mismatch")
+    assert estimate_review.evidence[0]["ocr_amount_conflicts"]
+
+    _resolve_all(state)
+    state.status = "running"
+    final = run_case_workflow(state)
+
+    assert final.status == "completed"
+    claims = {claim["claim_id"]: claim for claim in final.claims}
+    assert claims["CLM-AARAV-ACL"]["billed_paise"] == 45000000
+    assert claims["CLM-PRIYA-PT"]["billed_paise"] == 3000000
+    assert final.calculations[1]["status"] == "cannot_determine"
 
 
 def test_estimate_mismatch_pauses_and_resolved_total_is_audited():

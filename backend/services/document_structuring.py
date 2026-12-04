@@ -96,6 +96,11 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
     pages = _pages(extraction_result)
     all_text = _normalize("\n".join(str(page.get("text") or "") for page in pages))
     result_status = str(extraction_result.get("status") or "error")
+    ocr_amount_conflicts = [
+        conflict
+        for page in pages
+        for conflict in page.get("amount_conflicts", [])
+    ]
 
     patient_match = _find(pages, _PERSON)
     patient = _field(patient_match[0], patient_match[1], patient_match[2]) if patient_match else _missing()
@@ -200,6 +205,8 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
         review_reasons.append("Document extraction status is {}".format(result_status))
     if result_status == "needs_review":
         review_reasons.append("OCR confidence requires human verification")
+    if ocr_amount_conflicts:
+        review_reasons.append("Independent OCR readings disagree on a labelled amount")
     if doc_type == "surgeon_estimate" and validations and not validations[0].passed:
         review_reasons.append("Estimate total does not match its line items")
     if doc_type == "pt_invoice" and missing_diagnosis:
@@ -214,6 +221,7 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
         source_filename=filename,
         document_type=doc_type,
         extraction_status=result_status,
+        ocr_amount_conflicts=ocr_amount_conflicts,
         patient_name=patient,
         diagnoses=diagnoses,
         findings=findings,

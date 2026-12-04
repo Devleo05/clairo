@@ -50,6 +50,7 @@ class StructuredDocument(BaseModel):
     source_filename: str
     document_type: str
     extraction_status: str
+    ocr_amount_conflicts: List[dict] = Field(default_factory=list)
     patient_name: EvidenceField[str]
     diagnoses: List[EvidenceField[str]] = Field(default_factory=list)
     findings: List[EvidenceField[str]] = Field(default_factory=list)
