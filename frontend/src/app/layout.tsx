@@ -20,7 +20,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: initializeTheme }} /></head>
-      <body>{children}</body>
+      <body><div className="ambient-grid" aria-hidden="true" />{children}</body>
     </html>
   );
 }

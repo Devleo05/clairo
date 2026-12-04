@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { buildCostFlow, type CostCalculation } from "./costFlow";
-import { financialFields, formatINR, label, type CaseDocument, type CaseState } from "./caseDashboard";
+import { financialFields, formatINR, label, type CaseDocument, type CaseState, type DocumentReview } from "./caseDashboard";
 import ReviewCheckpoint from "./ReviewCheckpoint";
 import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
 import Icon, { StatusIcon } from "./Icon";
@@ -67,19 +67,31 @@ function CostFlowView({
   );
 }
 
-function DocumentEvidence({ document }: { document: CaseDocument }) {
+function DocumentEvidence({ document, review, pending }: {
+  document: CaseDocument; review?: DocumentReview; pending: boolean;
+}) {
   const amount = document.stated_total_rupees?.value;
+  const verified = review?.human_verified === true && !pending;
+  const confirmedTotal = review?.human_confirmed_total_rupees;
   const codeList = document.candidate_codes?.flatMap(({ code }) => code.value ? [code.value] : []);
   return (
     <li>
       <details className="document-evidence">
         <summary>
           <span className="mono file-name">{document.source_filename}</span>
-          <span className="status-tag" data-status={document.extraction_status}><StatusIcon status={document.extraction_status} />{label(document.extraction_status)}</span>
+          <span className="evidence-status">
+            <span className="status-tag" data-status={document.extraction_status}>
+              <StatusIcon status={document.extraction_status} />
+              {document.document_type !== "user_query" ? "Extraction: " : ""}{label(document.extraction_status)}
+            </span>
+            {verified && <span className="status-tag" data-status="confirmed"><Icon name="done" /> Human verified</span>}
+            {pending && <span className="status-tag" data-status="pending"><Icon name="pending" /> Review open</span>}
+          </span>
         </summary>
         <div className="evidence-content">
           {document.patient_name?.value && <p>Patient: {document.patient_name.value}</p>}
           {amount != null && <p>Extracted total: <strong className="money">{formatINR(amount * 100)}</strong>{document.stated_total_rupees?.page_number ? ` · Page ${document.stated_total_rupees.page_number}` : ""}</p>}
+          {confirmedTotal != null && <p>Human-confirmed total: <strong className="money">{formatINR(confirmedTotal * 100)}</strong></p>}
           {!!codeList?.length && <p>CPT candidates: <span className="mono">{codeList.join(", ")}</span></p>}
           {document.findings?.map((finding, index) => finding.value && (
             <p key={index}>{finding.value}{finding.page_number ? ` · Page ${finding.page_number}` : ""}</p>
@@ -222,7 +234,7 @@ export default function DashboardPage() {
             <h2 id="intake-heading">Case intake</h2>
             <label className="file-drop">
               <Icon name="upload" />
-              <span>Case files<span className="file-hint">MRI PDF, estimate JPG, invoice PNG, and transcript TXT</span></span>
+              <span>Case files<span className="file-hint">Choose all four files together: MRI PDF, estimate JPG, invoice PNG, and transcript TXT.</span></span>
               <input type="file" multiple disabled={loading} accept=".png,.jpg,.jpeg,.pdf,.txt"
                 onChange={(event) => setSelectedFiles(Array.from(event.target.files || []))} />
             </label>
@@ -285,8 +297,8 @@ export default function DashboardPage() {
 
             {caseState.status === "awaiting_human" && (
               <section className="review-queue" aria-labelledby="review-heading">
-                <h2 id="review-heading" className="heading-icon"><Icon name="evidence" />Human review required</h2>
-                <p className="muted">Check each item against its source. Financial results appear after review.</p>
+                <h2 id="review-heading" className="heading-icon"><Icon name="clinical" />Human review required</h2>
+                <p className="muted">Open the source file to check each item. After you confirm it, the case resumes automatically.</p>
                 {caseState.human_checkpoints.filter((cp) => cp.status === "open").map((cp) => (
                   <ReviewCheckpoint key={cp.checkpoint_id} checkpoint={cp} busy={loading} resolve={resolveCheckpoint} />
                 ))}
@@ -347,7 +359,12 @@ export default function DashboardPage() {
               </ol>
               {caseState.query_intents.length > 0 && <p className="muted">Request: {caseState.query_intents.map(label).join(", ")}</p>}
               {caseState.documents.length > 0 && <ul aria-label="Processed inputs" className="document-list">
-                {caseState.documents.map((document) => <DocumentEvidence key={document.source_filename} document={document} />)}
+                {caseState.documents.map((document) => (
+                  <DocumentEvidence key={document.source_filename} document={document}
+                    review={caseState.document_reviews?.[document.source_filename]}
+                    pending={caseState.human_checkpoints.some((checkpoint) => checkpoint.status === "open"
+                      && checkpoint.evidence[0]?.source_filename === document.source_filename)} />
+                ))}
               </ul>}
             </section>
 
@@ -395,11 +412,11 @@ export default function DashboardPage() {
             )}
 
             {caseState.status === "completed" && (
-              <section className="panel">
+              <section className="panel audio-panel">
                 <div className="panel-heading">
                   <h2>Patient Audio Briefing</h2>
                   <button onClick={fetchAudioTranscript} disabled={loading} className="button primary">
-                    <Icon name="briefing" /> Generate Patient Briefing
+                    <Icon name="briefing" /> {activity === "Preparing briefing" ? "Preparing briefing…" : "Generate Patient Briefing"}
                   </button>
                 </div>
                 {audioBriefing && <BriefingPlayer briefing={audioBriefing} />}

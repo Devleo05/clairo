@@ -67,7 +67,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 6. Once complete, open each filename under **Agent execution**. Expect:
 
    - MRI findings of complete ACL tear and medial meniscus tear.
-   - Extracted estimate and invoice totals. An extracted total is an OCR reading. The confirmed correction controls the calculation if they differ.
+   - Extracted estimate and invoice totals. The extraction badge keeps the original OCR result. **Human verified** appears after evidence review, and the document shows the human-confirmed total separately.
    - PT invoice CPT candidates **97161** and **97110**. These are suggestions.
    - Aarav’s supplied request under the transcript file. The case should identify surgery, physical therapy, payer order, patient cost and preauthorization.
    - Both Insurer1 and Insurer2 in **Agent Audit Trail**, with eligibility calls for surgery codes 29888 and 29881.
@@ -91,7 +91,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
 5. In either insurer panel, click **Submit mock request**, then **Check mock status**. Expect **Mock status: pending**. The PDF remains a draft.
 6. Select **Generate Patient Briefing** and click **Play**. Listen for the payer order, three lakh fifty-two thousand rupees, sixty-eight thousand six hundred rupees, estimated out-of-pocket cost of twenty-nine thousand four hundred rupees, and the undetermined PT or household result.
-7. Click **Pause**. The time should stop. Click **Stop** to return to the start and **Replay** to hear the start again. The transcript should remain visible.
+7. Use the icon named **Pause** to pause, **Stop** to return to the start, and **Replay** to hear the start again. Try the seek bar, volume and mute controls. Open **Transcript** to read the text or select **Download briefing audio** to save the WAV.
 
 ## Optional · Recovery and advanced checks
 

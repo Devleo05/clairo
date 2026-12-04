@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 export type IconName =
   | "sun" | "moon" | "duco-mark" | "upload" | "file-text" | "evidence"
   | "arrow-right" | "download" | "activity" | "briefing" | "coverage" | "finance"
-  | "warning" | "blocked" | "done" | "pending" | "unknown";
+  | "warning" | "blocked" | "done" | "pending" | "unknown" | "clinical"
+  | "play" | "pause" | "stop" | "replay" | "volume" | "muted";
 
 const statusIcons: Partial<Record<string, IconName>> = {
   approved: "done", completed: "done", confirmed: "done", done: "done", extracted: "done",

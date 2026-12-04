@@ -10,7 +10,7 @@ import wave
 from backend.services.outputs import SynthesizedAudio
 
 
-_SCRIPT = """
+_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
 $text = [Console]::In.ReadToEnd()
@@ -21,12 +21,19 @@ try {
     $voices = @($speech.GetInstalledVoices() | Where-Object {
         $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en'
     } | Sort-Object @{ Expression = { $_.VoiceInfo.Culture.Name -ne 'en-IN' } },
+        @{ Expression = { $_.VoiceInfo.Name -notmatch 'Natural|Neural' } },
         @{ Expression = { $_.VoiceInfo.Name } })
     if ($voices.Count -eq 0) { throw 'No English speech voice is available' }
     $speech.SelectVoice($voices[0].VoiceInfo.Name)
     $speech.Rate = -1
     $speech.SetOutputToWaveStream($stream)
-    $speech.Speak($text)
+    $prompt = [System.Speech.Synthesis.PromptBuilder]::new($voices[0].VoiceInfo.Culture)
+    $sections = @($text -split "\r?\n" | Where-Object { $_.Trim() })
+    for ($i = 0; $i -lt $sections.Count; $i++) {
+        if ($i -gt 0) { $prompt.AppendBreak([TimeSpan]::FromMilliseconds(360)) }
+        $prompt.AppendText($sections[$i])
+    }
+    $speech.Speak($prompt)
     $speech.SetOutputToNull()
     $output = [Console]::OpenStandardOutput()
     $stream.WriteTo($output)
@@ -69,6 +76,15 @@ def spoken_text(transcript: str) -> str:
     return text.replace("ICD-10", "I C D ten")
 
 
+def speech_sections(transcript: str) -> str:
+    """Add section breaks without inserting markup or splitting decimal amounts."""
+    return re.sub(
+        r"(?<=\.) (?=(?:Aarav's surgery bill|For Priya,|Household billed expenses|For the surgery paperwork,|Next,))",
+        "\n",
+        spoken_text(transcript),
+    )
+
+
 class WindowsSpeechProvider:
     """Turn validated briefing text into a PCM WAV using an installed English SAPI voice."""
 
@@ -77,7 +93,7 @@ class WindowsSpeechProvider:
             raise RuntimeError("Windows Speech requires a Windows backend host")
         result = subprocess.run(
             ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", _ENCODED_SCRIPT],
-            input=spoken_text(transcript).encode("utf-8"), capture_output=True,
+            input=speech_sections(transcript).encode("utf-8"), capture_output=True,
             timeout=20, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
         )
         data = result.stdout

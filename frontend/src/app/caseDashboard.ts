@@ -58,11 +58,17 @@ export interface CaseDocument {
   transcript?: string;
 }
 
+export interface DocumentReview {
+  human_verified?: boolean;
+  human_confirmed_total_rupees?: number;
+}
+
 export interface CaseState {
   case_id: string;
   status: string;
   current_node: string;
   documents: CaseDocument[];
+  document_reviews?: Record<string, DocumentReview>;
   query_intents: string[];
   plan: { step: string; status: string }[];
   validations: { validation_id: string; check: string; details: string; result: string }[];

@@ -30,6 +30,9 @@ async function checkViewport() {
 async function checkTheme() {
   const html = page.locator("html");
   assert.equal(await html.getAttribute("data-theme"), theme);
+  const latticeAnimation = () => page.locator(".ambient-grid").evaluate(
+    (element) => getComputedStyle(element, "::before").animationName);
+  assert.equal(await latticeAnimation(), "lattice-drift");
   const toggle = page.getByRole("switch", { name: "Dark mode" });
   const other = theme === "dark" ? "light" : "dark";
   const clickOrigin = await toggle.boundingBox();
@@ -62,6 +65,7 @@ async function checkTheme() {
   await page.keyboard.press("Space");
   await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
   assert.ok(!(await html.getAttribute("class"))?.includes("theme-changing"));
+  assert.equal(await latticeAnimation(), "none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   assert.equal(await toggle.getAttribute("aria-checked"), String(theme === "dark"));
 }
@@ -127,6 +131,13 @@ try {
     }
   }
 
+  await processed.getByText("Human verified", { exact: true }).first().waitFor();
+  assert.equal(await processed.getByText("Review open", { exact: true }).count(), 0);
+  const estimateEvidence = processed.getByRole("listitem").filter({ hasText: "surgeon_estimate.jpg" });
+  await estimateEvidence.getByText(/Extraction: needs review/i).waitFor();
+  await estimateEvidence.getByText("Human verified", { exact: true }).waitFor();
+  await estimateEvidence.getByText("surgeon_estimate.jpg", { exact: true }).click();
+  await estimateEvidence.getByText(/Human-confirmed total: ₹4,50,000/).waitFor();
   const household = page.getByRole("region", { name: "Household financial breakdown" });
   await household.waitFor();
   assert.match(await household.innerText(), /₹4,80,000/);

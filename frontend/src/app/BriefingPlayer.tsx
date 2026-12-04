@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import Icon from "./Icon";
+import Icon, { type IconName } from "./Icon";
 
 export interface Briefing {
   transcript: string;
@@ -14,14 +14,30 @@ function timeLabel(value: number) {
   return `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
 }
 
+function PlayerButton({ name, icon, action, primary }: {
+  name: string; icon: IconName; action: () => void; primary?: boolean;
+}) {
+  return (
+    <button type="button" className={`button player-button${primary ? " primary" : ""}`}
+      aria-label={name} title={name} onClick={action}>
+      <Icon name={icon} />
+    </button>
+  );
+}
+
 export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
   const [mediaError, setMediaError] = useState(false);
   const [playError, setPlayError] = useState(false);
-  const available = briefing.audio_available && briefing.audio_mime_type && briefing.audio_data;
+  const source = briefing.audio_available && briefing.audio_mime_type && briefing.audio_data
+    ? `data:${briefing.audio_mime_type};base64,${briefing.audio_data}`
+    : null;
+  const seekable = Number.isFinite(duration) && duration > 0;
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -49,39 +65,70 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
     setPlayError(false);
   }
 
+  const mutedOutput = muted || volume === 0;
   return (
     <div className="briefing">
       <p role="status" className="muted">
-        {briefing.transcript_available ? "Transcript available. " : "Transcript unavailable. "}
-        {mediaError ? "This browser could not decode the audio." :
-          available ? (playing ? "Playing briefing." : "Audio available.") :
-          briefing.audio_reason || "Audio unavailable."}
+        {mediaError ? "This browser could not decode the audio. The transcript is available." :
+          source ? (playing ? "Playing briefing." : "Audio ready.") :
+          briefing.audio_reason || "Audio unavailable. Read the transcript below."}
       </p>
-      {available && (
-        <>
-          <audio ref={audioRef} preload="metadata" aria-label="Patient audio briefing"
-            src={`data:${briefing.audio_mime_type};base64,${briefing.audio_data}`}
-            onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
-            onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
-            onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
-            onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setMediaError(true); }} />
+      {source && (
+        <audio ref={audioRef} preload="metadata" aria-label="Patient audio briefing" src={source}
+          onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+          onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
+          onVolumeChange={({ currentTarget }) => { setVolume(currentTarget.volume); setMuted(currentTarget.muted); }}
+          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+          onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setMediaError(true); }} />
+      )}
+      {source && !mediaError && (
+        <div className="briefing-controls">
           <div role="group" aria-label="Briefing playback" className="actions">
-            <button className="button primary" disabled={playing || mediaError} onClick={() => void play()}>Play</button>
-            <button className="button" disabled={!playing || mediaError} onClick={() => audioRef.current?.pause()}>Pause</button>
-            <button className="button" disabled={mediaError} onClick={stop}>Stop</button>
-            <button className="button" disabled={mediaError} onClick={() => void play(true)}>Replay</button>
+            <PlayerButton name={playing ? "Pause" : "Play"} icon={playing ? "pause" : "play"} primary
+              action={() => { if (playing) audioRef.current?.pause(); else void play(); }} />
+            <PlayerButton name="Stop" icon="stop" action={stop} />
+            <PlayerButton name="Replay" icon="replay" action={() => void play(true)} />
           </div>
-          {Number.isFinite(duration) && duration > 0 && (
-            <div className="audio-progress">
-              <span className="mono">{timeLabel(position)}</span>
-              <progress aria-label="Briefing playback progress" value={position} max={duration} />
-              <span className="mono">{timeLabel(duration)}</span>
-            </div>
-          )}
-        </>
+          <div className="audio-progress">
+            <span className="mono">{timeLabel(position)}</span>
+            <input type="range" aria-label="Seek briefing" aria-valuetext={`${timeLabel(position)} of ${timeLabel(seekable ? duration : 0)}`}
+              min={0} max={seekable ? duration : 0} step={0.1} value={position} disabled={!seekable}
+              onChange={(event) => {
+                if (!audioRef.current) return;
+                audioRef.current.currentTime = Number(event.target.value);
+                setPosition(audioRef.current.currentTime);
+              }} />
+            <span className="mono">{seekable ? timeLabel(duration) : "–:–"}</span>
+          </div>
+          <div role="group" aria-label="Briefing volume and download" className="briefing-options">
+            <PlayerButton name={mutedOutput ? "Unmute" : "Mute"} icon={mutedOutput ? "muted" : "volume"}
+              action={() => {
+                const audio = audioRef.current;
+                if (!audio) return;
+                if (mutedOutput && audio.volume === 0) audio.volume = 0.8;
+                audio.muted = !mutedOutput;
+              }} />
+            <input type="range" aria-label="Volume" min={0} max={1} step={0.05} value={muted ? 0 : volume}
+              onChange={(event) => {
+                const audio = audioRef.current;
+                if (!audio) return;
+                audio.volume = Number(event.target.value);
+                audio.muted = false;
+              }} />
+            {briefing.audio_mime_type === "audio/wav" && (
+              <a className="button player-button" href={source} download="duco-patient-briefing.wav"
+                aria-label="Download briefing audio" title="Download briefing audio"><Icon name="download" /></a>
+            )}
+          </div>
+        </div>
       )}
       {playError && <p role="alert" className="feedback error"><Icon name="warning" />Playback could not start. Try Play again or read the transcript.</p>}
-      <div className="transcript"><h3>Transcript</h3><p>{briefing.transcript}</p></div>
+      {briefing.transcript_available && (
+        <details className="transcript" open={!source || mediaError ? true : undefined}>
+          <summary>Transcript</summary>
+          <p>{briefing.transcript}</p>
+        </details>
+      )}
     </div>
   );
 }

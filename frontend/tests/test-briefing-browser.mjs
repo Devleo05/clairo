@@ -32,7 +32,12 @@ try {
   assert.match(briefing.transcript, /₹3,52,000.*₹68,600.*₹29,400/);
   assert.match(briefing.transcript, /Priya's out-of-pocket cost cannot be determined/);
   assert.match(briefing.transcript, /Household out-of-pocket cost cannot be determined/);
-  await page.getByText(briefing.transcript, { exact: true }).waitFor();
+  const transcript = page.getByText(briefing.transcript, { exact: true });
+  if (!fallback) {
+    assert.equal(await transcript.isVisible(), false);
+    await page.getByText("Transcript", { exact: true }).click();
+  }
+  await transcript.waitFor();
 
   const buttons = page.getByRole("group", { name: "Briefing playback" });
   if (fallback) {
@@ -79,6 +84,21 @@ try {
     await buttons.getByRole("button", { name: "Pause" }).click();
     await page.waitForFunction(() => document.querySelector("audio").paused);
     assert.ok(await audio.evaluate((media) => media.currentTime) >= played);
+    const seek = page.getByRole("slider", { name: "Seek briefing" });
+    await seek.focus();
+    await page.keyboard.press("Home");
+    await page.waitForFunction(() => document.querySelector("audio").currentTime < 0.1);
+    const options = page.getByRole("group", { name: "Briefing volume and download" });
+    await options.getByRole("button", {name:"Mute", exact:true}).click();
+    await page.waitForFunction(() => document.querySelector("audio").muted);
+    await options.getByRole("button", {name:"Unmute", exact:true}).click();
+    await page.waitForFunction(() => !document.querySelector("audio").muted);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      options.getByRole("link", { name: "Download briefing audio" }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), "duco-patient-briefing.wav");
+    assert.equal(await download.failure(), null);
     await buttons.getByRole("button", { name: "Stop" }).click();
     assert.equal(await audio.evaluate((media) => media.currentTime), 0);
     await buttons.getByRole("button", { name: "Replay" }).click();

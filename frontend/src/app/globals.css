@@ -279,3 +279,36 @@ select, .input-field input { color: var(--ink); background: var(--surface); bord
   .button, .theme-toggle .icon { transition: none; }
   .feedback.busy .icon { animation: none; }
 }
+
+/* Fixed clipping layer keeps the moving tile within the viewport. */
+.ambient-grid { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.site-header, .workspace { position: relative; z-index: 1; }
+.ambient-grid::before {
+  content: ""; position: absolute; inset: 0 -24px -41.569px 0;
+  background: var(--edge); opacity: .075;
+  mask: url("/isometric-lattice.svg") left top / 24px 41.569px repeat;
+  animation: lattice-drift 48s linear infinite;
+}
+@keyframes lattice-drift { to { transform: translate(-24px, -41.569px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ambient-grid::before { animation: none; }
+}
+
+.evidence-status { display: flex; align-items: center; justify-content: flex-end; gap: .25rem; flex-wrap: wrap; }
+.evidence-status .status-tag { white-space: normal; }
+.review-queue > .heading-icon, .evidence-content .money { color: var(--link); }
+.audio-panel { border-top: 3px solid var(--edge); }
+.briefing-controls {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem;
+  border-block: 1px solid var(--line); padding-block: .55rem;
+}
+.briefing-controls .actions { gap: .35rem; }
+.briefing-controls .player-button { min-height: 36px; min-width: 36px; padding: .35rem; }
+.briefing-controls .player-button .icon { width: 1.15rem; height: 1.15rem; }
+.briefing-controls input[type="range"] { accent-color: var(--focus); cursor: pointer; min-width: 0; }
+.briefing-controls .audio-progress { flex: 2 1 12rem; min-width: 0; }
+.audio-progress input { width: 100%; }
+.briefing-options { display: flex; align-items: center; gap: .4rem; }
+.briefing-options input { width: clamp(2.35rem, 12vw, 5rem); }
+.transcript summary { font-weight: 700; cursor: pointer; }
+.transcript p { margin-top: .45rem; }
