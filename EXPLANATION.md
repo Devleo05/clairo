@@ -28,9 +28,9 @@ The expected mock calculation for Aarav is ₹4,50,000 billed, ₹3,52,000 prima
 ## Implemented behavior
 
 1. The user may upload PNG, JPEG, PDF, and TXT files. The API reads at most 10 MB plus one byte per file and rejects a file larger than 10 MB; it validates supported image/PDF signatures (TXT is accepted by extension). Extraction and structuring run in memory. Case state keeps structured values, provenance and SHA-256 metadata rather than original file bytes.
-2. Searchable PDFs use PyMuPDF. Image and scanned-PDF OCR use Tesseract when installed, with bounded retries and explicit unavailable/review states. This environment does not have the Tesseract executable, so live OCR was not verified.
+2. Searchable PDFs use PyMuPDF. Image and scanned-PDF OCR use Tesseract when installed, with bounded retries and explicit unavailable/review states. The Python `pytesseract` connector is installed here, but the separate Tesseract OCR program is not installed or on `PATH`, so live image OCR was not verified.
 3. The parser is deliberately limited to the supplied synthetic fixtures. It records source/page/evidence/confidence, flags mismatched totals and low-confidence fields, leaves Priya's diagnosis absent, and treats suggested PT codes as candidates.
-4. The workflow supports validation, human checkpoints and resume, then calculates using integer paise and fictional policy configuration. The case store is process-local memory.
+4. The workflow supports validation, human checkpoints and resume, then calculates using integer paise and fictional policy configuration. The main orchestrator reads policy JSON directly; the separately implemented mock insurer HTTP endpoints are tested independently and are not called by the case workflow. The case store is process-local memory.
 5. Two separate insurer-specific pre-authorization PDFs can be downloaded. They remain drafts and are never represented as submitted or approved.
 6. The dashboard presents billed → primary → secondary → patient values for both cases, including explicit unknowns and a semantic table alternative.
 7. The patient briefing transcript uses calculated values. A TTS provider protocol may be injected for tests/integration, but no provider, voice or language is approved/configured. OD-16 stays open; by default the API reports transcript available and audio unavailable. The frontend renders an audio player only when audio data and MIME metadata exist.
@@ -41,8 +41,9 @@ The expected mock calculation for Aarav is ₹4,50,000 billed, ₹3,52,000 prima
 - Upload size is limited per file, not across the complete multipart request or number of files. There is no authentication, authorization, rate limiting, or persistent encrypted case store. Case and extracted values remain in process memory and disappear on restart.
 - Upload validation checks allowed signatures for PDF/PNG/JPEG and accepts TXT based on its suffix; it is not malware scanning or a full content-safety boundary. Do not use real medical records.
 - API routes return case state and documents without user authentication. This is a local assessment demo, not a deployable patient-data service.
-- OCR requires the system Tesseract executable. General clinical extraction, live insurer integration, real coverage interpretation, claim submission, approval, production TTS, and durable storage are not implemented.
+- Image OCR requires both the Python `pytesseract` connector and the separate Tesseract OCR program. The latter is unavailable here. General clinical extraction, live insurer integration, real coverage interpretation, claim submission, approval, production TTS, and durable storage are not implemented.
 - Mock policy values and insurer responses are fictional. Priya's result remains unknown until required data exists; no missing value should be converted to zero.
+- Deductible state is not rolled forward across Aarav's and Priya's claims; OD-18 remains open. The frontend uses a built-in scenario query; it does not automatically read `mock_data/inputs/user_query.txt`.
 
 ## Local setup and checks
 

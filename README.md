@@ -22,7 +22,7 @@ Generate the assignment's multimodal demo fixtures from the repository root:
 
 The generator creates `mock_data/inputs/priya_pt_invoice.png`, `aarav_mri_report.pdf`, and `surgeon_estimate.jpg`. These are labeled synthetic demo documents, not real medical records. The invoice has no stated ICD-10 or CPT code; sample service dates printed on it are explicitly labeled synthetic. `mock_data/inputs/user_query.txt` is the supplied text input and is kept as-is. The generator uses Pillow and PyMuPDF from `backend/requirements.txt`.
 
-The dashboard accepts optional PNG, JPEG, PDF, and text uploads before running a case. Uploaded bytes are validated and processed in memory; the case retains extracted fields and source metadata, not the file bytes. Searchable PDFs work without OCR. Image and scanned-PDF OCR also require the system Tesseract executable; if it is unavailable, extraction is explicitly marked unavailable and routed to human review. CPT candidates require explicit human confirmation before deterministic calculations use them.
+The dashboard accepts optional PNG, JPEG, PDF, and text uploads before running a case. Uploaded bytes are validated and processed in memory; the case retains extracted fields and source metadata, not the file bytes. Searchable PDFs work without OCR. Image and scanned-PDF OCR require both the Python `pytesseract` connector and the separate Tesseract OCR program installed on the computer and available on `PATH`; this environment has the connector but not the program, so image OCR is explicitly marked unavailable and routed to human review. CPT candidates require explicit human confirmation before deterministic calculations use them.
 
 Uploads are limited to 10 MB per file. There is no aggregate multipart-size limit, authentication, or persistent encrypted case store. Cases and extracted values are held in process memory and lost on restart; use synthetic inputs only. This is an assessment demo, not a service for real patient data.
 
@@ -55,4 +55,4 @@ The backend health endpoint is `http://localhost:8000/health`; interactive API d
 cd frontend && npx tsc --noEmit
 ```
 
-The optional real-Tesseract OCR integration check is skipped when the system executable is unavailable. Check `implementation-status.md` for the latest observed results and `remaining-gaps.md` for known limitations.
+The optional real-image OCR integration check is skipped when the separate Tesseract OCR program is not installed or on `PATH`; the Python `pytesseract` connector alone is not the OCR engine. Check `implementation-status.md` for the latest observed results and `remaining-gaps.md` for known limitations.
