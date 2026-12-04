@@ -17,6 +17,7 @@ from backend.api.mock_insurers import PreauthRequest
 from backend.services.insurers import InsurerClient, InsurerError
 from backend.agents.orchestrator import run_case_workflow, valid_document_resolution
 from backend.models.state import AuditEvent, CaseState
+from backend.services.case_report import build_case_report, financial_summary
 from backend.services.outputs import build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
 from backend.services.document_structuring import structure_document
 from backend.services.extraction import extract_document_text, validate_upload
@@ -142,14 +143,18 @@ def run_case(
         if _CASES[case_id] is not base:
             raise HTTPException(status_code=409, detail="Case changed during this run; reload and retry")
         _CASES[case_id] = state
-    return state.model_dump()
+    return _case_payload(state)
 
 
 @router.get("/{case_id}")
 def get_case(case_id: str):
     if case_id not in _CASES:
         raise HTTPException(status_code=404, detail="Case not found")
-    return _CASES[case_id].model_dump()
+    return _case_payload(_CASES[case_id])
+
+
+def _case_payload(state: CaseState) -> dict:
+    return {**state.model_dump(), "financial_summary": financial_summary(state)}
 
 
 @router.post("/{case_id}/checkpoints/{checkpoint_id}/resolve")
@@ -301,6 +306,19 @@ def download_preauth_letter_pdf(case_id: str, insurer: str):
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": 'attachment; filename="{}"'.format(filename)},
+    )
+
+
+@router.get("/{case_id}/report/pdf")
+def download_case_report(case_id: str):
+    state = _released_case(case_id)
+    summary = financial_summary(state)
+    if summary is None:
+        raise HTTPException(status_code=400, detail="No validated case report is available")
+    return Response(
+        content=build_case_report(state, summary),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="duco-case-{case_id}.pdf"'},
     )
 
 

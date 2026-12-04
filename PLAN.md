@@ -75,9 +75,9 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 | Takeover audit | Complete. Review pending. |
 | A | Reviewed and merged in PR #32. |
 | B | Reviewed and merged in PR #33. |
-| C | Approved fictional policy decisions implemented on `feature/cob-rollover`. Review and merge pending. |
-| D | Pending A–C. |
-| E | Blocked on OD-16 and prerequisite integration. |
+| C | Reviewed and merged in PR #34. |
+| D | Implemented on `feature/case-report-and-demo`. Review and merge pending. |
+| E | Pending review and merge of D. OD-16 remains open. |
 | F | Pending integration gates. |
 
 ### Milestone A candidate
@@ -124,3 +124,11 @@ Merged baseline verification: 55 backend checks passed with real OCR, zero skipp
 The next milestone adds consolidated reporting and browser verification. Production storage and external claims settlement remain outside the assessed local demo.
 
 Milestone C gate: 63 backend checks passed with real OCR, zero skips or failures. The 55 baseline checks were retained. The existing asymmetric exclusion regression now asserts the approved exact payments instead of the former undetermined outcome. Eight new financial and posting checks passed. Pip check passed and tracked inputs were unchanged.
+
+### Milestone D candidate
+
+- Synced merged PR #34 at `e77d3e8`. The dashboard now lists all processed inputs, transcript intents, execution steps, and timestamped tool activity. Inline review supports typed totals, evidence confirmation, missing-data acknowledgments, and same-case replacement. The UI exposes blocked recovery and separate mock submission and polling.
+- `financial_summary` is derived on the backend only after release. The dashboard and report use the same claim and household values, preserving unknowns. `/api/cases/{case_id}/report/pdf` generates financial, evidence, authorization and audit sections. Both insurer PDFs remain distinct clinical drafts.
+- Backend gate: 64 passed with real OCR, zero skips or failures, including all 63 baseline checks. Frontend cost-flow checks, scoped ESLint, TypeScript and Next.js production build passed. No fixture modifications.
+- Actual production-browser gate: Edge and Chrome on Windows at 1365×900 and 390×844. Verified malformed transcript feedback, adding the fourth input to the same case, rejected and accepted totals, resume, household and individual oracle amounts, keyboard access to the flow table, tool audit, mock pending status, timeout and retry, and three PDF attachment downloads. Rendered all three PDFs and checked content, displayed payer roles and missing fields.
+- Remaining output gap: playable audio in E. This gate verified desktop and mobile-sized Chromium viewports. Safari, Firefox and assistive-technology runs were outside this gate.

@@ -140,3 +140,7 @@ Implemented typed fictional insurer lookup, reflected release gates and explicit
 ## Milestone C candidate · 2026-12-04
 
 Approved fictional COB rules now produce payer-specific line allocations and auditable reconciliation. The separate synthetic claims ledger verifies policy-period deductible and limit carry-forward, idempotent posting, and period resets. The case workflow remains an estimate and retains the Sen oracle and undetermined Priya OOP. The backend suite passed 63 checks with real OCR. See [PLAN.md](PLAN.md) for decisions, scope, and remaining work.
+
+## Milestone D candidate · 2026-12-04
+
+Dashboard workflow, shared backend financial summary, downloadable case report and both insurer drafts verified against the running API in Edge and Chrome. Backend gate passed 64 of 64 checks. TypeScript, production build, scoped lint and cost-flow checks passed. See [PLAN.md](PLAN.md) for acceptance details and remaining gaps.

@@ -1,49 +1,30 @@
-# DuCO-Agent demo walkthrough
+# DuCO-Agent demo
 
-All documents in this walkthrough are synthetic assessment fixtures. Do not upload real medical or insurance records.
+Use the synthetic assessment fixtures in `mock_data/inputs`. The dashboard and reports use fictional insurer configurations.
 
-## Start the demo
+## Start the services
 
-From the repository root, generate the input files if they are missing:
+From the repository root, start the API and dashboard in separate PowerShell terminals. Make Tesseract available on the API process PATH for the image scenarios.
 
-```bash
-./backend/venv/bin/python mock_data/generate_inputs.py
+```powershell
+& backend/venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-Start the API and dashboard in separate terminals:
-
-```bash
-./backend/venv/bin/uvicorn backend.main:app --reload --port 8000
+```powershell
+Set-Location frontend
+npm run dev
 ```
 
-```bash
-cd frontend && npm run dev
-```
+Open [the local dashboard](http://localhost:3000). For a custom dashboard origin, set `DUCO_DASHBOARD_ORIGINS` on the API process and `NEXT_PUBLIC_API_BASE` on the frontend before building or starting development mode.
 
-Open `http://localhost:3000`.
+## Run and review a case
 
-### Why image OCR may show “unavailable”
+1. Use **Run Sen scenario** for the built-in baseline. The report should show ₹4,80,000 household billed, ₹29,400 estimated Aarav patient responsibility, and undetermined Priya and household OOP.
+2. Select the MRI PDF, surgeon estimate JPG, PT invoice PNG, and `user_query.txt`, then select **Run uploaded case**. The dashboard lists the inputs, identified request intents, and execution state.
+3. Inspect the source file for each review. For a conflicting estimate total, reconcile the two procedure lines before entering `450000`. For a PT total, confirm `30000` against the invoice. Verify the extracted CPTs and acknowledge missing PT diagnosis and coverage. If a source is missing, add it with **Upload to current case**. For a replacement, use the original filename so the API can invalidate the earlier review.
+4. After completion, open **View values as a table** and download the consolidated report and both insurers' draft PDFs. A separate mock submission action changes only mock request status. The briefing currently provides a transcript, with playable audio scheduled for milestone E.
+5. To verify blocked recovery, clear the file picker, select **Timeout** under **Simulated insurer response**, and start a new scenario. Check that blocked state hides downloads. Select **Retry insurer lookup** to retry through the normal mock policy routes.
 
-The Python `pytesseract` package is only a connector; image OCR also needs the separate Tesseract OCR program installed on the computer and available on `PATH`. In the environment checked for this demo, that program is absent, so `priya_pt_invoice.png` and `surgeon_estimate.jpg` do not get OCR text and the workflow asks for human review. The searchable text in `aarav_mri_report.pdf` is extracted separately with PyMuPDF. This is an environment dependency, not a missing fixture file.
+## Browser acceptance
 
-## Normal scenario
-
-1. Leave the optional document picker empty and select **Run Sen Scenario**. This runs the deterministic configured mock case.
-2. Confirm the workflow completes, the cost flows display the backend amounts, and Priya's amount remains **Cannot be determined**.
-3. Download each insurer's draft PDF and confirm the files are separately labeled draft/not submitted/not approved.
-4. Select **Generate Patient Briefing**. With current configuration, the transcript is available and audio is explicitly unavailable because no TTS provider is approved/configured (OD-16 remains open).
-5. Review the audit trail for the workflow events.
-
-For the current synthetic oracle, Aarav's billed, primary, secondary, and patient-responsibility amounts are ₹4,50,000, ₹3,52,000, ₹68,600, and ₹29,400. Priya's final responsibility must not appear as ₹0.
-
-## Document intake and human-review path
-
-1. Select all three generated fixtures: `aarav_mri_report.pdf`, `surgeon_estimate.jpg`, and `priya_pt_invoice.png`.
-2. Select **Run Sen Scenario**. The searchable MRI PDF can be parsed. If the separate Tesseract OCR program is not installed/on `PATH`, the two scanned image files will report OCR unavailable and the workflow should pause for human review rather than claim extraction succeeded. The Python package alone is not enough to run OCR.
-3. Inspect the named human-review checkpoints and the source/status details. The uploaded fixture facts may proceed only after explicit review. Candidate CPT mappings and missing diagnosis/coverage remain visibly unresolved; do not confirm a field that the document did not provide.
-4. If the browser asks **“Enter the human-confirmed estimate total in rupees”**, inspect `surgeon_estimate.jpg`. The synthetic estimate lists ₹3,50,000 and ₹1,00,000, totaling ₹4,50,000. If that matches the file you selected, enter `450000` (digits only; no `₹` or commas) and choose **OK**. This confirms the total only; it does not resolve the other checkpoints.
-5. For **“Upload the required mri_report document”**, the screenshot shows only two selected files. Do not confirm that the MRI is present. Select all three files and click **Run Sen Scenario** again to start a fresh case with the MRI included.
-6. For Priya's missing diagnosis and PT coverage, **Confirm & Resume Workflow** acknowledges that the data is missing; it does not create an ICD-10 code or coverage. Keep her result undetermined. For an extraction marked unavailable, do not confirm it unless you have inspected the source and can verify the extracted facts; the control does not provide a form to enter corrected fields.
-7. Check the audit trail for intake and review events. If a required field remains unavailable, keep the workflow paused or the corresponding result undetermined.
-
-This path demonstrates bounded extraction and the safe failure/HITL route; it does not demonstrate production OCR accuracy. In the currently verified environment, the real OCR test is skipped because the Tesseract program is not installed or on `PATH` (even though the Python connector package is installed).
+With both services running and real Tesseract available, run `npm run test:browser` in `frontend`. The Playwright harness uses installed Microsoft Edge by default. Set `DUCO_BROWSER_CHANNEL=chrome` for Chrome, `DUCO_BROWSER_PATH` for an alternate executable, or `DUCO_TEST_ORIGIN` for a custom dashboard URL. It saves downloaded PDFs and browser screenshots to a temporary directory and prints that location.

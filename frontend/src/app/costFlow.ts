@@ -1,4 +1,4 @@
-export type CostFlowStatus = "estimated" | "pending" | "confirmed" | "cannot_determine";
+export type CostFlowStatus = "estimated" | "pending" | "confirmed" | "documented" | "cannot_determine";
 
 export interface CostFlowStage {
   key: "billed" | "primary" | "secondary" | "patient";
@@ -8,13 +8,21 @@ export interface CostFlowStage {
   detail: string;
 }
 
+export interface CostCalculation {
+  status: string;
+  billed_paise?: number | null;
+  primary?: { insurer?: string; payment_paise?: number | null };
+  secondary?: { insurer?: string; payment_paise?: number | null };
+  patient_responsibility_paise?: number | null;
+}
+
 function amountOrUnknown(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 /** Maps server calculation fields to display stages without doing financial arithmetic. */
 export function buildCostFlow(
-  calculation: Record<string, any>,
+  calculation: CostCalculation,
   workflowStatus?: string,
 ): CostFlowStage[] {
   const calculationStatus = calculation.status;
@@ -25,7 +33,9 @@ export function buildCostFlow(
   const billedStatus: CostFlowStatus =
     workflowStatus === "awaiting_human" && amountOrUnknown(calculation.billed_paise) !== null
       ? "pending"
-      : knownStatus;
+      : amountOrUnknown(calculation.billed_paise) !== null && knownStatus === "cannot_determine"
+        ? "documented"
+        : knownStatus;
   const outputStatus: CostFlowStatus =
     calculationStatus === "cannot_determine"
       ? "cannot_determine"
