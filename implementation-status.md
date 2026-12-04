@@ -51,7 +51,7 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR #19 open) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
 | 8 | Frontend dashboard + cost flow | `feature/cost-flow` | VERIFIED (PR #20 open) | Responsive billed → primary → secondary → patient flow for both claims; estimated, pending, confirmed, and cannot-determine states; accessible table alternative; pure mapping test; browser dashboard review on 2026-12-04 showed unknown Priya values and transcript-only fallback | — |
 | 9 | Audio briefing | `feature/audio-briefing` | VERIFIED (PR #22 open) | Transcript grounded in calculated values; injectable TTS provider protocol; transcript-only fallback; mock audio payload/API metadata tests | OD-16 stays open; no external TTS provider/voice/language selected |
-| 10 | Integration, security review, demo | `chore/integration-demo` | VERIFIED (PR pending) | `DEMO.md`; upload/security scope review; live normal and fixture/HITL API flows; `/health`, `/docs`, `/openapi.json`; both generated PDFs; transcript-only response; audit trail; Chrome review | No aggregate upload size/file-count limit, authentication, persistent encrypted storage, or production OCR/TTS |
+| 10 | Integration, security review, demo | `chore/integration-demo` | VERIFIED (PR #24 open) | `DEMO.md`; upload/security scope review; live normal and fixture/HITL API flows; `/health`, `/docs`, `/openapi.json`; both generated PDFs; transcript-only response; audit trail; Chrome review | No aggregate upload size/file-count limit, authentication, persistent encrypted storage, or production OCR/TTS |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
 
@@ -84,6 +84,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/cost-flow` | `feat: add accessible cost flow dashboard` (`78c1bb3`) | Yes | #20 open (stacked on #19) | Mapping test and TypeScript check passed; backend runner 39 passed, 1 skipped, 0 failed |
 | 2026-12-04 | `feature/audio-briefing` | `feat: add transcript-first TTS provider interface` (`de0372b`) | Yes | #22 open (stacked on #20) | Full backend runner 42 passed, 1 skipped, 0 failed; frontend TypeScript check passed; OD-16 remains open |
 | 2026-12-04 | `feature/audio-briefing` | `docs: align feature sequence with stacked PR workflow` (`858349a`) | Yes | #22 open (stacked on #20) | Updated `rules.md` and `sequence.md` to reflect the user's continuous feature-by-feature PR cadence |
+| 2026-12-04 | `chore/integration-demo` | `chore: complete integration demo readiness` (`4126b04`) | Yes | #24 open (stacked on #22) | 43 backend checks passed, 1 optional Tesseract check skipped; cost-flow test, TypeScript, live API/PDF/audio/HITL smoke and Chrome review passed |
 
 ## 6. Test status
 

@@ -71,6 +71,6 @@ See [`DEMO.md`](DEMO.md) for a normal synthetic scenario and a document-review/H
 
 ## Git workflow and continuation
 
-Use the branch names in `sequence.md`. Complete and verify one feature, commit semantically, push it, and open its PR before starting the next feature. Per the current user direction, continue immediately on the next named branch stacked from the previous feature branch; target each PR at its predecessor and record the dependency. Never push to `main`. The current sequence has PR #22 open for `feature/audio-briefing`; the current final-integration work is on `chore/integration-demo`.
+Use the branch names in `sequence.md`. Complete and verify one feature, commit semantically, push it, and open its PR before starting the next feature. Per the current user direction, continue immediately on the next named branch stacked from the previous feature branch; target each PR at its predecessor and record the dependency. Never push to `main`. PR #22 is open for `feature/audio-briefing`, and PR #24 is open for `chore/integration-demo`, stacked on #22.
 
 Check `implementation-status.md` and `remaining-gaps.md` for the latest verification evidence and outstanding limitations. Treat the current checkout and fresh command output as authoritative if any dated documentation differs.
