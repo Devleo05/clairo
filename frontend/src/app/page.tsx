@@ -162,8 +162,18 @@ export default function DashboardPage() {
         resolution = { confirmed_codes: evidence.candidate_codes || [] };
       } else if (evidence.key === "missing_diagnosis" || evidence.key === "missing_coverage") {
         resolution = { acknowledge_missing: true };
-      } else if (evidence.key === "total_mismatch") {
-        const entered = window.prompt("Enter the human-confirmed estimate total in rupees:");
+      } else if (evidence.key === "total_mismatch" || evidence.key === "amount_confirmation") {
+        const candidates = evidence.candidate_totals_rupees ||
+          (evidence.ocr_amount_conflicts || []).flatMap((conflict: Record<string, any>) =>
+            (conflict.candidates || []).map((candidate: Record<string, any>) => candidate.value_rupees)
+          );
+        const uniqueCandidates = [...new Set(candidates)].filter(Number.isInteger);
+        const candidateHint = uniqueCandidates.length
+          ? ` OCR candidates (verify against the original): ${uniqueCandidates.join(", ")}.`
+          : "";
+        const entered = window.prompt(
+          `Inspect the original document and enter the human-confirmed total in rupees.${candidateHint}`
+        );
         if (entered === null) return;
         const amount = Number(entered.replace(/,/g, ""));
         if (!Number.isInteger(amount) || amount <= 0) {
