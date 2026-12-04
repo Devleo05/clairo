@@ -9,10 +9,14 @@ export interface Briefing {
   audio_reason: string | null;
 }
 
-const control = "rounded border border-slate-400 bg-white px-3 py-2 text-sm disabled:opacity-50";
+function timeLabel(value: number) {
+  return `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
+}
 
 export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [position, setPosition] = useState(0);
+  const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [mediaError, setMediaError] = useState(false);
   const [playError, setPlayError] = useState(false);
@@ -40,12 +44,13 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
     if (!audio) return;
     audio.pause();
     audio.currentTime = 0;
+    setPosition(0);
     setPlayError(false);
   }
 
   return (
-    <div className="space-y-3">
-      <p role="status" className="text-sm text-slate-700">
+    <div className="briefing">
+      <p role="status" className="muted">
         {briefing.transcript_available ? "Transcript available. " : "Transcript unavailable. "}
         {mediaError ? "This browser could not decode the audio." :
           available ? (playing ? "Playing briefing." : "Audio available.") :
@@ -55,18 +60,27 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
         <>
           <audio ref={audioRef} preload="metadata" aria-label="Patient audio briefing"
             src={`data:${briefing.audio_mime_type};base64,${briefing.audio_data}`}
+            onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
+            onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
             onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
             onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setMediaError(true); }} />
-          <div role="group" aria-label="Briefing playback" className="flex flex-wrap gap-2">
-            <button className={control} disabled={playing || mediaError} onClick={() => void play()}>Play</button>
-            <button className={control} disabled={!playing || mediaError} onClick={() => audioRef.current?.pause()}>Pause</button>
-            <button className={control} disabled={mediaError} onClick={stop}>Stop</button>
-            <button className={control} disabled={mediaError} onClick={() => void play(true)}>Replay</button>
+          <div role="group" aria-label="Briefing playback" className="actions">
+            <button className="button primary" disabled={playing || mediaError} onClick={() => void play()}>Play</button>
+            <button className="button" disabled={!playing || mediaError} onClick={() => audioRef.current?.pause()}>Pause</button>
+            <button className="button" disabled={mediaError} onClick={stop}>Stop</button>
+            <button className="button" disabled={mediaError} onClick={() => void play(true)}>Replay</button>
           </div>
+          {Number.isFinite(duration) && duration > 0 && (
+            <div className="audio-progress">
+              <span className="mono">{timeLabel(position)}</span>
+              <progress aria-label="Briefing playback progress" value={position} max={duration} />
+              <span className="mono">{timeLabel(duration)}</span>
+            </div>
+          )}
         </>
       )}
-      {playError && <p role="alert" className="text-sm text-red-800">Playback could not start. Try Play again or read the transcript.</p>}
-      <p className="rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">{briefing.transcript}</p>
+      {playError && <p role="alert" className="feedback error">Playback could not start. Try Play again or read the transcript.</p>}
+      <div className="transcript"><h3>Transcript</h3><p>{briefing.transcript}</p></div>
     </div>
   );
 }

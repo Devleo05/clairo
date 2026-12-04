@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { buildCostFlow, type CostCalculation, type CostFlowStatus } from "./costFlow";
-import { financialFields, formatINR, label, type CaseState } from "./caseDashboard";
+import { buildCostFlow, type CostCalculation } from "./costFlow";
+import { financialFields, formatINR, label, type CaseDocument, type CaseState } from "./caseDashboard";
 import ReviewCheckpoint from "./ReviewCheckpoint";
 import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
+import Icon from "./Icon";
+import ThemeToggle from "./ThemeToggle";
+import SelectedFiles from "./SelectedFiles";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
@@ -21,69 +24,71 @@ function jsonPost(body: unknown): RequestInit {
   return { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-const flowStatusStyle: Record<CostFlowStatus, string> = {
-  documented: "bg-slate-50 text-slate-800 border-slate-300",
-  estimated: "bg-blue-50 text-blue-800 border-blue-200",
-  pending: "bg-amber-50 text-amber-900 border-amber-300",
-  confirmed: "bg-emerald-50 text-emerald-800 border-emerald-200",
-  cannot_determine: "bg-slate-100 text-slate-700 border-slate-300",
-};
-
 function CostFlowView({
-  title,
-  calculation,
-  workflowStatus,
+  title, calculation, workflowStatus,
 }: {
   title: string;
   calculation: CostCalculation;
   workflowStatus: string;
 }) {
   const stages = buildCostFlow(calculation, workflowStatus);
-  const tableCaption = `${title} values and calculation status`;
 
   return (
-    <section aria-label={title} className="space-y-3">
-      <h3 className="font-semibold text-sm">{title}</h3>
-      <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+    <section aria-label={title} className="flow">
+      <h3>{title}</h3>
+      <ol className="flow-grid">
         {stages.map((stage, index) => (
-          <li key={stage.key} className={`relative rounded-lg border p-3 ${flowStatusStyle[stage.status]}`}>
-            <div className="text-xs font-semibold min-h-8">{stage.label}</div>
-            <div className="text-lg font-bold">
-              {stage.amountPaise === null ? "Cannot be determined" : formatINR(stage.amountPaise)}
-            </div>
-            <span className="mt-2 inline-flex rounded-full border border-current/20 px-2 py-0.5 text-[11px] font-medium capitalize">
-              {stage.status.replaceAll("_", " ")}
-            </span>
+          <li key={stage.key} className="flow-stage" data-status={stage.status}>
+            <span className="flow-label">{stage.label}</span>
+            <strong className={stage.amountPaise === null ? "unknown-value" : "money"}>{formatINR(stage.amountPaise)}</strong>
+            <span className="status-tag" data-status={stage.status}>{label(stage.status)}</span>
             <span className="sr-only">{stage.detail}</span>
-            {index < stages.length - 1 && (
-              <span aria-hidden="true" className="hidden lg:block absolute -right-3 top-1/2 z-10 text-slate-400">→</span>
-            )}
+            {index < stages.length - 1 && <Icon name="arrow-right" className="flow-arrow" />}
           </li>
         ))}
       </ol>
-      <details className="text-sm">
-        <summary className="cursor-pointer text-slate-700 underline underline-offset-2">View values as a table</summary>
-        <table className="mt-3 w-full border-collapse text-left text-sm">
-          <caption className="sr-only">{tableCaption}</caption>
-          <thead>
-            <tr className="border-b border-slate-300 text-xs text-slate-600">
-              <th scope="col" className="py-2 pr-3">Stage</th>
-              <th scope="col" className="py-2 pr-3">Amount</th>
-              <th scope="col" className="py-2">Status</th>
-            </tr>
-          </thead>
+      <details className="disclosure">
+        <summary>View values as a table</summary>
+        <table className="flow-table">
+          <caption className="sr-only">{title} values and calculation status</caption>
+          <thead><tr><th scope="col">Stage</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead>
           <tbody>
             {stages.map((stage) => (
-              <tr key={stage.key} className="border-b border-slate-200">
-                <th scope="row" className="py-2 pr-3 font-medium">{stage.label}</th>
-                <td className="py-2 pr-3">{stage.amountPaise === null ? "Cannot be determined" : formatINR(stage.amountPaise)}</td>
-                <td className="py-2 capitalize">{stage.status.replaceAll("_", " ")}</td>
+              <tr key={stage.key}>
+                <th scope="row">{stage.label}</th>
+                <td className={stage.amountPaise === null ? undefined : "money"}>{formatINR(stage.amountPaise)}</td>
+                <td className="capitalize">{label(stage.status)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </details>
     </section>
+  );
+}
+
+function DocumentEvidence({ document }: { document: CaseDocument }) {
+  const amount = document.stated_total_rupees?.value;
+  const codeList = document.candidate_codes?.flatMap(({ code }) => code.value ? [code.value] : []);
+  return (
+    <li>
+      <details className="document-evidence">
+        <summary>
+          <span className="mono file-name">{document.source_filename}</span>
+          <span className="status-tag" data-status={document.extraction_status}>{label(document.extraction_status)}</span>
+        </summary>
+        <div className="evidence-content">
+          {document.patient_name?.value && <p>Patient: {document.patient_name.value}</p>}
+          {amount != null && <p>Extracted total: <strong className="money">{formatINR(amount * 100)}</strong>{document.stated_total_rupees?.page_number ? ` · Page ${document.stated_total_rupees.page_number}` : ""}</p>}
+          {!!codeList?.length && <p>CPT candidates: <span className="mono">{codeList.join(", ")}</span></p>}
+          {document.findings?.map((finding, index) => finding.value && (
+            <p key={index}>{finding.value}{finding.page_number ? ` · Page ${finding.page_number}` : ""}</p>
+          ))}
+          {document.transcript && <p>{document.transcript}</p>}
+          {!document.patient_name?.value && amount == null && !codeList?.length && !document.findings?.length && !document.transcript && <p>No extracted values to show.</p>}
+        </div>
+      </details>
+    </li>
   );
 }
 
@@ -184,122 +189,104 @@ export default function DashboardPage() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 text-slate-900 p-6 md:p-10">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <header className="border-b border-slate-200 pb-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">DuCO-Agent Dashboard</h1>
-            <p className="text-sm text-slate-600">
-              Dual-Coverage Coordination of Benefits (Fictional Mock Policy Mode)
-            </p>
+    <>
+      <a className="skip-link" href="#case-workspace">Skip to case workspace</a>
+      <header className="site-header">
+        <div className="shell masthead">
+          <div className="brand" aria-label="DuCO-Agent">
+            <span className="brand-mark"><Icon name="shield-check" /></span>
+            <span>DuCO<span className="brand-suffix"> / Agent</span></span>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <label className="flex flex-col gap-1 text-xs text-slate-700">
-              Case files (PDF, JPG, PNG and transcript TXT)
-              <input
-                type="file"
-                multiple
-                disabled={loading}
-                accept=".png,.jpg,.jpeg,.pdf,.txt"
-                onChange={(event) => setSelectedFiles(Array.from(event.target.files || []))}
-                className="max-w-64 text-xs file:mr-2 file:rounded file:border-0 file:bg-slate-200 file:px-2 file:py-1"
-              />
-            </label>
-            <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={simLowConf}
-                onChange={(e) => setSimLowConf(e.target.checked)}
-              />
-              Simulate Low OCR Confidence
-            </label>
-            <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input
-                type="checkbox"
-                checked={simMismatch}
-                onChange={(e) => setSimMismatch(e.target.checked)}
-              />
-              Simulate Total Mismatch
-            </label>
-            <label className="grid gap-1 text-xs">
-              Simulated insurer response
-              <select value={insurerScenario} onChange={(event) => setInsurerScenario(event.target.value)} disabled={loading}
-                className="rounded border border-slate-300 bg-white px-2 py-1">
-                <option value="">Use configured policies</option>
-                <option value="timeout">Timeout</option>
-                <option value="lapsed">Inactive coverage</option>
-              </select>
-            </label>
-            <button
-              onClick={runScenario}
-              disabled={loading}
-              className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-md hover:bg-slate-800 disabled:opacity-50"
-            >
-              {selectedFiles.length ? "Run uploaded case" : "Run Sen scenario"}
-            </button>
-            {caseState && selectedFiles.length > 0 && caseState.status !== "completed" && (
-              <button onClick={updateFiles} disabled={loading} className="rounded border border-slate-400 px-3 py-2 text-sm">
-                Upload to current case
-              </button>
+          <div className="masthead-tools">
+            <span className="environment-label">Fictional policy demo</span>
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+
+      <main id="case-workspace" className="shell workspace">
+        <div className="case-intro">
+          <div className="intro-copy">
+            <h1>Coverage coordination</h1>
+            <p>Review a household’s medical documents and see how two insurance plans share the cost.</p>
+            {!caseState && (
+              <ol className="intro-steps" aria-label="Case workflow">
+                <li><Icon name="file-text" /> Add case files</li>
+                <li><Icon name="activity" /> Review extracted evidence</li>
+                <li><Icon name="download" /> Download results</li>
+              </ol>
             )}
           </div>
-        </header>
-        {selectedFiles.length > 0 && <p className="break-words text-sm">Selected files: {selectedFiles.map((file) => file.name).join(", ")}</p>}
-        <p role="status" aria-live="polite" className="text-sm font-medium capitalize">
-          {activity || (caseState ? label(caseState.status) : "")}
-        </p>
 
-        {error && (
-          <div role="alert" className="p-4 bg-red-50 border border-red-200 text-red-800 rounded-md text-sm">
-            Error: {error}
-          </div>
-        )}
+          <section className="panel intake-panel" aria-labelledby="intake-heading">
+            <h2 id="intake-heading">Case intake</h2>
+            <label className="file-drop">
+              <Icon name="upload" />
+              <span>Case files<span className="file-hint">MRI PDF, estimate JPG, invoice PNG, and transcript TXT</span></span>
+              <input type="file" multiple disabled={loading} accept=".png,.jpg,.jpeg,.pdf,.txt"
+                onChange={(event) => setSelectedFiles(Array.from(event.target.files || []))} />
+            </label>
+            <SelectedFiles files={selectedFiles} />
+            <div className="intake-actions">
+              <button className="button primary" onClick={runScenario} disabled={loading}>
+                {selectedFiles.length ? "Run uploaded case" : "Run Sen scenario"} <Icon name="arrow-right" />
+              </button>
+              {caseState && selectedFiles.length > 0 && caseState.status !== "completed" && (
+                <button onClick={updateFiles} disabled={loading} className="button">Upload to current case</button>
+              )}
+            </div>
+            <details className="disclosure demo-controls">
+              <summary>Demo controls</summary>
+              <div>
+                <label className="check-control">
+                  <input type="checkbox" checked={simLowConf} onChange={(event) => setSimLowConf(event.target.checked)} disabled={loading} />
+                  Simulate Low OCR Confidence
+                </label>
+                <label className="check-control">
+                  <input type="checkbox" checked={simMismatch} onChange={(event) => setSimMismatch(event.target.checked)} disabled={loading} />
+                  Simulate Total Mismatch
+                </label>
+                <label className="select-control">
+                  Simulated insurer response
+                  <select value={insurerScenario} onChange={(event) => setInsurerScenario(event.target.value)} disabled={loading}>
+                    <option value="">Use configured policies</option>
+                    <option value="timeout">Timeout</option>
+                    <option value="lapsed">Inactive coverage</option>
+                  </select>
+                </label>
+              </div>
+            </details>
+          </section>
+        </div>
+
+        <div role="status" aria-live="polite" className={activity ? "feedback busy" : "sr-only"}>
+          {activity && <Icon name="activity" />}{activity || (caseState ? label(caseState.status) : "")}
+        </div>
+        {error && <div role="alert" className="feedback error"><strong>Error</strong> {error}</div>}
 
         {caseState && (
-          <div className="space-y-6" aria-busy={loading}>
-            <section className="bg-white p-4 rounded-lg border border-slate-200 flex flex-wrap gap-6 text-sm">
-              <div>
-                <span className="text-slate-500">Case ID:</span>{" "}
-                <span className="break-all font-mono">{caseState.case_id}</span>
-              </div>
-              <div>
-                <span className="text-slate-500">Workflow Status:</span>{" "}
-                <span className="font-semibold uppercase">{label(caseState.status)}</span>
-              </div>
-              <div>
-                <span className="text-slate-500">Current Node:</span>{" "}
-                <span className="font-mono">{caseState.current_node}</span>
-              </div>
+          <div className="results" aria-busy={loading}>
+            <section className="case-strip" aria-label="Current case">
+              <div><span className="meta-label">Case ID</span><span className="mono file-name">{caseState.case_id}</span></div>
+              <div><span className="meta-label">Current step</span><span className="mono capitalize">{label(caseState.current_node)}</span></div>
+              <span className="status-tag" data-status={caseState.status}>{label(caseState.status)}</span>
             </section>
 
             {(caseState.status === "blocked" || caseState.status === "running") && !loading && (
-              <section aria-label="Workflow recovery" className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-4">
+              <section aria-label="Workflow recovery" className="panel warning-panel">
+                <h2>{caseState.status === "blocked" ? "Insurer lookup blocked" : "Workflow paused"}</h2>
                 <p>{caseState.validations.filter((item) => item.result === "fail").at(-1)?.details || "Continue the current run."}</p>
-                <button className="rounded bg-slate-900 px-3 py-2 text-sm text-white"
+                <button className="button primary"
                   onClick={() => void perform("Resuming workflow", () => runCase(casePath, caseState.status === "running" && simLowConf))}>
                   {caseState.status === "blocked" ? "Retry insurer lookup" : "Continue workflow"}
                 </button>
               </section>
             )}
 
-            <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
-              <h2 className="text-lg font-semibold">Agent execution</h2>
-              <ol className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
-                {caseState.plan.map((step) => <li key={step.step} className="rounded border border-slate-200 p-2 capitalize">
-                  {label(step.step)} <span className="block font-semibold">{label(step.status)}</span>
-                </li>)}
-              </ol>
-              {caseState.query_intents.length > 0 && <p className="text-sm">Request: {caseState.query_intents.map(label).join(", ")}</p>}
-              {caseState.documents.length > 0 && <ul aria-label="Processed inputs" className="space-y-1 text-sm">
-                {caseState.documents.map((document) => <li key={document.source_filename} className="break-all">
-                  {document.source_filename} · {label(document.document_type)} · {label(document.extraction_status)}
-                </li>)}
-              </ul>}
-            </section>
-
             {caseState.status === "awaiting_human" && (
-              <section className="space-y-3" aria-labelledby="review-heading">
-                <h2 id="review-heading" className="text-lg font-semibold">Human review required</h2>
+              <section className="review-queue" aria-labelledby="review-heading">
+                <h2 id="review-heading">Human review required</h2>
+                <p className="muted">Check each item against its source. Financial results appear after review.</p>
                 {caseState.human_checkpoints.filter((cp) => cp.status === "open").map((cp) => (
                   <ReviewCheckpoint key={cp.checkpoint_id} checkpoint={cp} busy={loading} resolve={resolveCheckpoint} />
                 ))}
@@ -307,17 +294,18 @@ export default function DashboardPage() {
             )}
 
             {summary && (
-              <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5" aria-labelledby="household-heading">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 id="household-heading" className="text-lg font-semibold">Household financial breakdown</h2>
-                  <a className="rounded bg-slate-900 px-3 py-2 text-sm text-white"
-                     href={`${API_BASE}/api/cases${casePath}/report/pdf`}>Download case report PDF</a>
+              <section className="panel household" aria-labelledby="household-heading">
+                <div className="panel-heading">
+                  <h2 id="household-heading">Household financial breakdown</h2>
+                  <a className="button primary" href={`${API_BASE}/api/cases${casePath}/report/pdf`}>
+                    <Icon name="download" /> Download case report PDF
+                  </a>
                 </div>
-                <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <dl className="household-grid">
                   {financialFields.map(([key, field]) => (
-                    <div key={key} className="rounded border border-slate-200 p-3">
-                      <dt className="text-sm text-slate-600">{field}</dt>
-                      <dd className="font-semibold">{formatINR(summary.household[key])}</dd>
+                    <div key={key} className="metric">
+                      <dt>{field}</dt>
+                      <dd className={summary.household[key] == null ? "unknown-value" : "money"}>{formatINR(summary.household[key])}</dd>
                     </div>
                   ))}
                 </dl>
@@ -325,108 +313,107 @@ export default function DashboardPage() {
             )}
 
             {summary?.claims.map((claim) => (
-              <section key={claim.claim_id} className="space-y-4 rounded-lg border border-slate-200 bg-white p-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-lg font-semibold capitalize">{claim.patient} · {label(claim.kind)}</h2>
-                  <span className="rounded bg-slate-100 px-2 py-1 text-sm capitalize">{label(claim.status)}</span>
+              <section key={claim.claim_id} className="panel claim-panel">
+                <div className="panel-heading">
+                  <div>
+                    <h2>{claim.patient}</h2>
+                    <p className="muted capitalize">{label(claim.kind)}</p>
+                  </div>
+                  <span className="status-tag" data-status={claim.status}>{label(claim.status)}</span>
                 </div>
-                {claim.payer_order.primary && claim.payer_order.secondary && (
-                  <p className="text-sm">Primary: {claim.payer_order.primary.insurer} · Secondary: {claim.payer_order.secondary.insurer}</p>
-                )}
-                <p className="text-sm">Eligible expenses: {formatINR(claim.eligible_paise)}</p>
-                {claim.missing_fields?.length ? <p className="text-sm">Missing: {claim.missing_fields.map(label).join(", ")}</p> : null}
+                <div className="coverage-strip">
+                  {claim.payer_order.primary && claim.payer_order.secondary && (
+                    <p>Primary: <strong>{claim.payer_order.primary.insurer}</strong> · Secondary: <strong>{claim.payer_order.secondary.insurer}</strong></p>
+                  )}
+                  <p>Eligible expenses: <strong className={claim.eligible_paise == null ? undefined : "money"}>{formatINR(claim.eligible_paise)}</strong></p>
+                </div>
+                {claim.missing_fields?.length ? <p className="muted">Missing: {claim.missing_fields.map(label).join(", ")}</p> : null}
                 <CostFlowView title={`${claim.patient} cost flow`} calculation={claim} workflowStatus={caseState.status} />
                 {claim.primary && claim.secondary && (
-                  <p className="text-sm">Deductibles applied: {formatINR(claim.primary.deductible_applied_paise)} primary, {formatINR(claim.secondary.deductible_applied_paise)} secondary. Copays applied: {formatINR(claim.primary.copay_paise)} primary, {formatINR(claim.secondary.copay_paise)} secondary.</p>
+                  <p className="claim-note">Deductibles applied: <span className="money">{formatINR(claim.primary.deductible_applied_paise)}</span> primary, <span className="money">{formatINR(claim.secondary.deductible_applied_paise)}</span> secondary. Copays applied: <span className="money">{formatINR(claim.primary.copay_paise)}</span> primary, <span className="money">{formatINR(claim.secondary.copay_paise)}</span> secondary.</p>
                 )}
               </section>
             ))}
 
-            {caseState.preauth?.length > 0 && (
-              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-3">
-                <h2 className="text-lg font-semibold">Pre-Authorization Letter Drafts</h2>
-                <div className="grid md:grid-cols-2 gap-4">
+            <section className="panel execution-panel">
+              <div className="panel-heading"><h2>Agent execution</h2><Icon name="activity" /></div>
+              <ol className="execution-grid">
+                {caseState.plan.map((step) => (
+                  <li key={step.step} data-status={step.status}>
+                    <span className="capitalize">{label(step.step)}</span>
+                    <span className="status-tag" data-status={step.status}>{label(step.status)}</span>
+                  </li>
+                ))}
+              </ol>
+              {caseState.query_intents.length > 0 && <p className="muted">Request: {caseState.query_intents.map(label).join(", ")}</p>}
+              {caseState.documents.length > 0 && <ul aria-label="Processed inputs" className="document-list">
+                {caseState.documents.map((document) => <DocumentEvidence key={document.source_filename} document={document} />)}
+              </ul>}
+            </section>
+
+            {caseState.preauth.length > 0 && (
+              <section className="panel">
+                <div className="panel-heading"><h2>Pre-Authorization Letter Drafts</h2><Icon name="file-text" /></div>
+                <div className="letter-grid">
                   {caseState.preauth.map((pa) => (
-                    <div key={pa.insurer} className="p-4 bg-slate-50 rounded border border-slate-200 space-y-2 text-sm">
-                      <div className="flex justify-between font-medium">
-                        <span>
-                          {pa.insurer} ({pa.coverage_designation})
-                        </span>
-                        <span className="uppercase text-xs text-slate-600">
-                          Mock status: {label(pa.status)}
-                        </span>
+                    <article key={pa.insurer} className="letter">
+                      <div className="panel-heading">
+                        <h3>{pa.insurer} <span className="muted">({pa.coverage_designation})</span></h3>
+                        <span className="status-tag" data-status={pa.status}>Mock status: {label(pa.status)}</span>
                       </div>
-                      <p className="text-slate-700 text-xs">{pa.letter_summary}</p>
-                      <div className="text-xs text-amber-700">
-                        Missing fields: {(pa.missing_fields || []).join(", ")}
-                      </div>
-                      <ul aria-label="Pre-authorization requirements" className="text-xs text-slate-700">
+                      <p>{pa.letter_summary}</p>
+                      <p className="muted">Missing fields: {(pa.missing_fields || []).join(", ")}</p>
+                      <ul aria-label="Pre-authorization requirements" className="requirements">
                         {Object.entries(pa.requirements_by_cpt).map(([cpt, required]) => (
-                          <li key={cpt}>CPT {cpt}: {required === null ? "Undetermined" : required ? "Required" : "Not required"}</li>
+                          <li key={cpt}><span className="mono">CPT {cpt}</span>: {required === null ? "Undetermined" : required ? "Required" : "Not required"}</li>
                         ))}
                       </ul>
-                      {(pa.request_id || Object.values(pa.requirements_by_cpt).includes(true)) && (
-                        <button disabled={loading} onClick={() => updateAuthorization(pa.insurer, Boolean(pa.request_id))}
-                          className="mr-2 rounded border border-slate-400 px-3 py-1 text-xs">
-                          {pa.request_id ? "Check mock status" : "Submit mock request"}
-                        </button>
-                      )}
-                      <button
-                        disabled={loading}
-                        onClick={() => fetchLetter(pa.insurer)}
-                        className="mt-2 px-3 py-1 bg-slate-800 text-white text-xs rounded hover:bg-slate-700"
-                      >
-                        View Draft Letter
-                      </button>
-                      <a
-                        href={`${API_BASE}/api/cases/${caseState.case_id}/letters/${encodeURIComponent(pa.insurer)}/pdf`}
-                        className="mt-2 ml-2 inline-block px-3 py-1 border border-slate-300 text-xs rounded hover:bg-white"
-                      >
-                        Download {pa.insurer} PDF
-                      </a>
-                    </div>
+                      <div className="actions">
+                        {(pa.request_id || Object.values(pa.requirements_by_cpt).includes(true)) && (
+                          <button className="button" disabled={loading} onClick={() => updateAuthorization(pa.insurer, Boolean(pa.request_id))}>
+                            {pa.request_id ? "Check mock status" : "Submit mock request"}
+                          </button>
+                        )}
+                        <button className="button quiet" disabled={loading} onClick={() => fetchLetter(pa.insurer)}>View Draft Letter</button>
+                        <a className="button" href={`${API_BASE}/api/cases/${caseState.case_id}/letters/${encodeURIComponent(pa.insurer)}/pdf`}>
+                          <Icon name="download" /> Download {pa.insurer} PDF
+                        </a>
+                      </div>
+                    </article>
                   ))}
                 </div>
                 {letterModal && (
-                  <div className="mt-4 p-4 bg-slate-900 text-slate-100 rounded text-xs font-mono whitespace-pre-wrap">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="font-bold">{letterModal.insurer} Pre-Auth Draft</span>
-                      <button
-                        onClick={() => setLetterModal(null)}
-                        className="text-slate-400 hover:text-white"
-                      >
-                        Close
-                      </button>
+                  <section className="letter-preview" aria-label={`${letterModal.insurer} pre-authorization draft preview`}>
+                    <div className="panel-heading">
+                      <h3>{letterModal.insurer} Pre-Auth Draft</h3>
+                      <button onClick={() => setLetterModal(null)} className="button">Close</button>
                     </div>
-                    {letterModal.content}
-                  </div>
+                    <p className="mono">{letterModal.content}</p>
+                  </section>
                 )}
               </section>
             )}
 
             {caseState.status === "completed" && (
-              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-lg font-semibold">Patient Audio Briefing</h2>
-                  <button
-                    onClick={fetchAudioTranscript}
-                    disabled={loading}
-                    className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-800"
-                  >
-                    Generate Patient Briefing
+              <section className="panel">
+                <div className="panel-heading">
+                  <h2>Patient Audio Briefing</h2>
+                  <button onClick={fetchAudioTranscript} disabled={loading} className="button primary">
+                    <Icon name="headphones" /> Generate Patient Briefing
                   </button>
                 </div>
                 {audioBriefing && <BriefingPlayer briefing={audioBriefing} />}
               </section>
             )}
 
-            {caseState.audit?.length > 0 && (
-              <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-2">
-                <h2 className="text-lg font-semibold">Agent Audit Trail</h2>
-                <ul className="break-words text-xs font-mono space-y-1 text-slate-600">
+            {caseState.audit.length > 0 && (
+              <section className="panel audit-panel">
+                <div className="panel-heading"><h2>Agent Audit Trail</h2><Icon name="activity" /></div>
+                <ul className="audit-list mono" tabIndex={0} aria-label="Tool calls and case events">
                   {caseState.audit.map((ev, i) => (
                     <li key={i}>
-                      <time dateTime={ev.ts}>{new Date(ev.ts).toLocaleTimeString()}</time> · {label(ev.node)} · {label(ev.event_type)} · {ev.details}
+                      <time dateTime={ev.ts}>{new Date(ev.ts).toLocaleTimeString()}</time>
+                      <span><strong>{label(ev.node)}</strong> · {label(ev.event_type)} · {ev.details}</span>
                     </li>
                   ))}
                 </ul>
@@ -434,7 +421,8 @@ export default function DashboardPage() {
             )}
           </div>
         )}
-      </div>
-    </main>
+        <footer className="site-footer"><span>DuCO-Agent</span><span>Synthetic case data · INR</span></footer>
+      </main>
+    </>
   );
 }

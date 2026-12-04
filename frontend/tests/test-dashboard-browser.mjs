@@ -10,16 +10,61 @@ const fixtures = fileURLToPath(new URL("../../mock_data/inputs/", import.meta.ur
 const artifactDir = process.env.DUCO_ARTIFACT_DIR || await mkdtemp(join(tmpdir(), "duco-browser-"));
 const names = ["aarav_mri_report.pdf", "surgeon_estimate.jpg", "priya_pt_invoice.png", "user_query.txt"];
 const verifySpeech = process.env.DUCO_VERIFY_BROWSER_AUDIO === "1";
+const theme = process.env.DUCO_BROWSER_THEME;
+if (theme) assert.ok(["light", "dark"].includes(theme));
 const browser = await chromium.launch({
   ...(process.env.DUCO_BROWSER_PATH
     ? { executablePath: process.env.DUCO_BROWSER_PATH }
     : { channel: process.env.DUCO_BROWSER_CHANNEL || "msedge" }),
   ...(verifySpeech ? { ignoreDefaultArgs: ["--mute-audio"] } : {}),
 });
-const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1365, height: 900 } });
+const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1365, height: 900 }, colorScheme: theme || "light" });
 page.setDefaultTimeout(20000);
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message));
+
+async function checkViewport() {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+async function checkTheme() {
+  const html = page.locator("html");
+  assert.equal(await html.getAttribute("data-theme"), theme);
+  const toggle = page.getByRole("switch", { name: "Dark mode" });
+  const other = theme === "dark" ? "light" : "dark";
+  const clickOrigin = await toggle.boundingBox();
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, other);
+  const motion = await page.evaluate(() => {
+    const root = document.documentElement;
+    return {
+      available: Boolean(document.startViewTransition),
+      active: root.classList.contains("theme-changing"),
+      animation: getComputedStyle(root, "::view-transition-new(root)").animationName,
+      x: parseFloat(root.style.getPropertyValue("--reveal-x")),
+      y: parseFloat(root.style.getPropertyValue("--reveal-y")),
+    };
+  });
+  if (motion.available) {
+    assert.equal(motion.active, true);
+    assert.equal(motion.animation, "theme-reveal");
+    assert.ok(Math.abs(motion.x - clickOrigin.x - clickOrigin.width / 2) < 2);
+    assert.ok(Math.abs(motion.y - clickOrigin.y - clickOrigin.height / 2) < 2);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.documentElement.classList.contains("theme-changing"));
+    assert.equal(await html.getAttribute("data-theme"), other);
+  }
+  await page.reload();
+  assert.equal(await html.getAttribute("data-theme"), other);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await toggle.focus();
+  await page.keyboard.press("Space");
+  await page.waitForFunction((expected) => document.documentElement.dataset.theme === expected, theme);
+  assert.ok(!(await html.getAttribute("class"))?.includes("theme-changing"));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  assert.equal(await toggle.getAttribute("aria-checked"), String(theme === "dark"));
+}
 
 async function captureDownload(label, filename) {
   const [download] = await Promise.all([
@@ -33,6 +78,10 @@ async function captureDownload(label, filename) {
 
 try {
   await page.goto(origin);
+  if (theme) await checkTheme();
+  await page.evaluate(() => document.fonts.ready);
+  await checkViewport();
+  if (theme) await page.screenshot({ path: join(artifactDir, "intake-dashboard.png") });
   const picker = page.getByLabel("Case files");
   await picker.setInputFiles({
     name: "user_query.txt", mimeType: "text/plain", buffer: Buffer.from([255]),
@@ -44,6 +93,7 @@ try {
   await picker.setInputFiles(names.filter((name) => name !== "aarav_mri_report.pdf").map((name) => join(fixtures, name)));
   await page.getByRole("button", { name: "Run uploaded case" }).click();
   await page.getByRole("heading", { name: "Human review required" }).waitFor();
+  await checkViewport();
   await page.getByText("Upload the required mri_report document", { exact: false }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Download case report PDF" }).count(), 0);
   await picker.setInputFiles(join(fixtures, names[0]));
@@ -53,6 +103,9 @@ try {
   for (const name of names) assert.match(await processed.innerText(), new RegExp(name.replace(".", "\\.")));
   await page.getByText("Request: surgery, physical therapy, payer order, patient cost, preauth").waitFor();
 
+  await processed.getByText("aarav_mri_report.pdf").click();
+  await processed.getByText("Medial meniscus tear", { exact: false }).waitFor();
+  if (theme) await page.screenshot({ path: join(artifactDir, "review-dashboard.png") });
   const estimateReview = page.getByRole("region", { name: /^(amount confirmation|total mismatch)$/i })
     .filter({ hasText: "surgeon_estimate.jpg" });
   await estimateReview.getByLabel("Verified total in whole rupees").fill("2450000");
@@ -91,6 +144,8 @@ try {
   assert.match(pt, /Cannot be determined/);
   assert.match(await page.locator("main").innerText(), /Insurer2 eligibility CPT 29888 attempt 1: HTTP 200/);
 
+  await checkViewport();
+  await household.evaluate((element) => window.scrollTo(0, element.getBoundingClientRect().top + scrollY - 24));
   await page.screenshot({ path: join(artifactDir, "desktop-dashboard.png") });
   await captureDownload("Download case report PDF", "case-report.pdf");
   await captureDownload("Download Insurer1 PDF", "insurer1.pdf");
@@ -135,18 +190,20 @@ try {
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await checkViewport();
   await page.screenshot({ path: join(artifactDir, "mobile-dashboard.png"), fullPage: true });
 
   await picker.setInputFiles([]);
+  await page.getByText("Demo controls", { exact: true }).click();
   await page.getByLabel("Simulated insurer response").selectOption("timeout");
   await page.getByRole("button", { name: "Run Sen scenario" }).click();
   await page.getByRole("button", { name: "Retry insurer lookup" }).waitFor();
+  await checkViewport();
   assert.equal(await page.getByRole("link", { name: "Download case report PDF" }).count(), 0);
   await page.getByRole("button", { name: "Retry insurer lookup" }).click();
   await household.waitFor();
   assert.deepEqual(errors, []);
-  console.log(`PASS dashboard intake, review, reports, mock authorization, mobile layout, and blocked recovery (${artifactDir})`);
+  console.log(`PASS ${theme || "default"} dashboard intake, review, reports, mock authorization, mobile layout, and blocked recovery (${artifactDir})`);
 } finally {
   await browser.close();
 }

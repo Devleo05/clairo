@@ -42,11 +42,27 @@ export interface Checkpoint {
   }[];
 }
 
+interface ExtractedField<T> {
+  value?: T | null;
+  page_number?: number | null;
+}
+
+export interface CaseDocument {
+  source_filename: string;
+  document_type: string;
+  extraction_status: string;
+  patient_name?: ExtractedField<string>;
+  stated_total_rupees?: ExtractedField<number>;
+  findings?: ExtractedField<string>[];
+  candidate_codes?: { code: ExtractedField<string> }[];
+  transcript?: string;
+}
+
 export interface CaseState {
   case_id: string;
   status: string;
   current_node: string;
-  documents: { source_filename: string; document_type: string; extraction_status: string }[];
+  documents: CaseDocument[];
   query_intents: string[];
   plan: { step: string; status: string }[];
   validations: { validation_id: string; check: string; details: string; result: string }[];

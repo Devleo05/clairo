@@ -1,6 +1,6 @@
 # DuCO-Agent demo
 
-Use the synthetic assessment fixtures in `mock_data/inputs`. The dashboard and reports use fictional insurer configurations.
+Use the synthetic assessment fixtures in `mock_data/inputs`. The dashboard and reports use fictional insurer configurations. For the step-by-step Windows walkthrough, see [TESTSTEPS.md](TESTSTEPS.md).
 
 ## Start the services
 
@@ -23,7 +23,7 @@ Open [the local dashboard](http://localhost:3000). For a custom dashboard origin
 2. Select the MRI PDF, surgeon estimate JPG, PT invoice PNG, and `user_query.txt`, then select **Run uploaded case**. The dashboard lists the inputs, identified request intents, and execution state.
 3. Inspect the source file for each review. For a conflicting estimate total, reconcile the two procedure lines before entering `450000`. For a PT total, confirm `30000` against the invoice. Verify the extracted CPTs and acknowledge missing PT diagnosis and coverage. If a source is missing, add it with **Upload to current case**. For a replacement, use the original filename so the API can invalidate the earlier review.
 4. After completion, open **View values as a table** and download the consolidated report and both insurers' draft PDFs. A separate mock submission action changes only mock request status. Select **Generate Patient Briefing** to read the transcript or play the locally synthesized briefing.
-5. To verify blocked recovery, clear the file picker, select **Timeout** under **Simulated insurer response**, and start a new scenario. Check that blocked state hides downloads. Select **Retry insurer lookup** to retry through the normal mock policy routes.
+5. To verify blocked recovery, clear the file picker, open **Demo controls** and select **Timeout** under **Simulated insurer response**, and start a new scenario. Check that blocked state hides downloads. Select **Retry insurer lookup** to retry through the normal mock policy routes.
 
 ## Browser acceptance
 
@@ -38,3 +38,5 @@ Chrome and Edge play the generated WAV with standard HTML audio. Browser voice a
 Run `npm run test:briefing` with speech enabled and the dashboard running. The harness verifies non-silent decoded audio in the browser plus the playback controls. Use `DUCO_BROWSER_CHANNEL=chrome` to repeat in Chrome, or `DUCO_EXPECT_AUDIO=0` against a transcript-only backend. Set `DUCO_VERIFY_WINDOWS_TTS=1` when running backend checks to exercise the real Windows voice.
 
 For the complete four-input browser run with speech on the same reviewed case, set `$env:DUCO_VERIFY_BROWSER_AUDIO = "1"` before `npm run test:browser`. Use the separate briefing test for pause, replay and transcript fallback.
+
+Set `DUCO_BROWSER_THEME=light` or `DUCO_BROWSER_THEME=dark` to check theme initialization, ripple origin, keyboard interaction, preference persistence and the complete workflow in that theme.
