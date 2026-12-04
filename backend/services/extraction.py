@@ -24,11 +24,14 @@ CPT_REFERENCE: Dict[str, str] = {
 
 OCR_CONFIDENCE_THRESHOLD = 60.0
 MAX_OCR_ATTEMPTS = 2
+MAX_UPLOAD_FILE_BYTES = 10 * 1024 * 1024
+MAX_UPLOAD_TOTAL_BYTES = 20 * 1024 * 1024
+MAX_UPLOAD_FILES = 10
 _OCR_AMOUNT_LABEL = re.compile(r"(?:TOTAL\s+CHARGES|ESTIMATED\s+TOTAL|ESTIMATED\s+CHARGE)", re.IGNORECASE)
 _OCR_AMOUNT_VALUE = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{2,3})+|\d+)(?!\d)")
 
 
-def validate_upload(filename: str, content: bytes, max_bytes: int = 10 * 1024 * 1024) -> Tuple[str, str]:
+def validate_upload(filename: str, content: bytes, max_bytes: int = MAX_UPLOAD_FILE_BYTES) -> Tuple[str, str]:
     """Validate file size and magic bytes; return (mime, sha256)."""
     if not content or len(content) > max_bytes:
         raise ValueError("File is empty or exceeds 10 MB limit")

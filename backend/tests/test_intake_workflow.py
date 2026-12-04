@@ -12,6 +12,7 @@ from backend.main import app
 from backend.models.state import CaseState
 from backend.services.document_structuring import structure_document
 from backend.services.extraction import _tesseract_module, extract_document_text
+from backend.services.extraction import MAX_UPLOAD_FILES
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -240,4 +241,31 @@ def test_demo_query_is_loaded_and_user_request_cannot_override_claim_amounts():
         "claim facts will come from validated documents or the configured fictional demo scenario" in event["details"]
         for event in result["audit"]
     )
+    del _CASES[case_id]
+
+
+def test_upload_endpoint_enforces_file_count_and_aggregate_bytes_without_partial_updates():
+    created = CLIENT.post("/api/cases", json={"user_query": "Upload limit test"})
+    case_id = created.json()["case_id"]
+    too_many = [
+        ("files", ("note-{}.txt".format(index), b"note", "text/plain"))
+        for index in range(MAX_UPLOAD_FILES + 1)
+    ]
+    count_response = CLIENT.post("/api/cases/{}/documents".format(case_id), files=too_many)
+    assert count_response.status_code == 413
+    assert "at most {} files".format(MAX_UPLOAD_FILES) in count_response.json()["detail"]
+    assert _CASES[case_id].documents == []
+
+    chunk = b"x" * (7 * 1024 * 1024)
+    aggregate_response = CLIENT.post(
+        "/api/cases/{}/documents".format(case_id),
+        files=[
+            ("files", ("note-{}.txt".format(index), chunk, "text/plain"))
+            for index in range(3)
+        ],
+    )
+    assert aggregate_response.status_code == 413
+    assert "Combined upload exceeds the 20 MB" in aggregate_response.json()["detail"]
+    assert _CASES[case_id].documents == []
+    assert _CASES[case_id].audit == []
     del _CASES[case_id]

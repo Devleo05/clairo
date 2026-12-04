@@ -14,7 +14,13 @@ from backend.agents.orchestrator import run_case_workflow
 from backend.models.state import AuditEvent, CaseState
 from backend.services.outputs import build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
 from backend.services.document_structuring import structure_document
-from backend.services.extraction import extract_document_text, validate_upload
+from backend.services.extraction import (
+    MAX_UPLOAD_FILES,
+    MAX_UPLOAD_FILE_BYTES,
+    MAX_UPLOAD_TOTAL_BYTES,
+    extract_document_text,
+    validate_upload,
+)
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 ROOT = Path(__file__).resolve().parents[2]
@@ -58,17 +64,32 @@ async def upload_documents(case_id: str, files: list[UploadFile] = File(...)):
         raise HTTPException(status_code=404, detail="Case not found")
     if not files:
         raise HTTPException(status_code=400, detail="At least one document is required")
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail="Upload at most {} files per case request".format(MAX_UPLOAD_FILES),
+        )
 
     state = _CASES[case_id]
-    added = []
+    validated_uploads = []
+    total_bytes = 0
     for uploaded in files:
         filename = Path(uploaded.filename or "upload").name
-        content = await uploaded.read(10 * 1024 * 1024 + 1)
+        content = await uploaded.read(MAX_UPLOAD_FILE_BYTES + 1)
         try:
             mime_type, sha256 = validate_upload(filename, content)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="{}: {}".format(filename, exc)) from exc
+        total_bytes += len(content)
+        if total_bytes > MAX_UPLOAD_TOTAL_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail="Combined upload exceeds the 20 MB per-request limit",
+            )
+        validated_uploads.append((filename, content, mime_type, sha256))
 
+    added = []
+    for filename, content, mime_type, sha256 in validated_uploads:
         extracted = extract_document_text(filename, content)
         structured = structure_document(extracted).model_dump(mode="json")
         record = {
