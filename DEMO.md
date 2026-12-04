@@ -31,12 +31,31 @@ With both services running and real Tesseract available, run `npm run test:brows
 
 ## Playable briefing on Windows
 
-Set `$env:DUCO_TTS = "windows"` in the API terminal before starting the backend. Windows PowerShell and an enabled desktop English speech voice must be available to the backend process. The provider prefers Indian English, choosing a natural or neural voice if Windows exposes one through System.Speech. The verified host selects Microsoft Heera (Indian English). If no Indian English voice is available, it uses another installed English voice. It produces PCM WAV locally with no API key or network request. Voices listed only in Windows Narrator may be unavailable to System.Speech. If synthesis is disabled, missing or fails, the dashboard still shows the transcript.
+Set `$env:DUCO_TTS = "windows"` in the API terminal before starting the backend. Windows PowerShell and an enabled desktop English speech voice must be available to the backend process. The provider prefers Indian English, choosing a natural or neural voice if Windows exposes one through System.Speech. Check the player for the voice actually selected by the synthesis process. If no Indian English voice is available, it uses another installed English voice. It produces PCM WAV locally with no API key or network request. Voices listed only in Windows Narrator may be unavailable to System.Speech. If synthesis is disabled, missing or fails, the dashboard still shows the transcript.
 
-Chrome and Edge play the generated WAV with standard HTML audio. Browser voice availability does not affect this setup. Playback requires a user action and an enabled audio output. Use the labelled icon controls to play, pause, stop, replay, adjust volume, or download the WAV. The timeline supports seeking. Open **Transcript** to read the text. Authorization changes and new runs clear the previous briefing.
+Chrome and Edge play the generated WAV with standard HTML audio. Browser voice availability does not affect this setup. Playback requires a user action and an enabled audio output. Use the labelled icon controls to play, pause, replay, adjust volume, or download the WAV. The timeline supports seeking. Open **Transcript** to read the text. Authorization changes and new runs clear the previous briefing.
 
 Run `npm run test:briefing` with speech enabled and the dashboard running. The harness verifies non-silent decoded audio in the browser plus the playback controls. Use `DUCO_BROWSER_CHANNEL=chrome` to repeat in Chrome, or `DUCO_EXPECT_AUDIO=0` against a transcript-only backend. Set `DUCO_VERIFY_WINDOWS_TTS=1` when running backend checks to exercise the real Windows voice.
 
 For the complete four-input browser run with speech on the same reviewed case, set `$env:DUCO_VERIFY_BROWSER_AUDIO = "1"` before `npm run test:browser`. Use the separate briefing test for pause, replay and transcript fallback.
 
 Set `DUCO_BROWSER_THEME=light` or `DUCO_BROWSER_THEME=dark` to check theme initialization, ripple origin, keyboard interaction, preference persistence and the complete workflow in that theme.
+
+## Optional neural voice for the synthetic demo
+
+Azure Speech REST supports Indian English `en-IN-NeerjaNeural` (preferred; uses its empathetic style) and `en-IN-PrabhatNeural`. This option requires internet access and the key and region from your own Azure Speech resource. Use the exact four tracked synthetic inputs or the built-in Sen case. Only the validated briefing text goes to Azure; uploads are never sent. Other uploads are routed to the offline fallback.
+
+In the PowerShell terminal that starts the backend, run:
+
+```powershell
+$env:DUCO_TTS = "azure"
+$env:AZURE_SPEECH_REGION = "centralindia"  # Replace with your Speech resource's region identifier
+$env:DUCO_TTS_VOICE = "en-IN-NeerjaNeural" # Or en-IN-PrabhatNeural
+$secret = Read-Host "Azure Speech resource key" -AsSecureString
+$env:AZURE_SPEECH_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+Remove-Variable secret
+```
+
+Restart the backend from that terminal, then select **Generate Patient Briefing** again. Check the **Voice** label for **Azure Speech** and the exact neural identifier. **Offline fallback** means Azure did not generate that clip; the player explains why. The fallback prefers PowerShell 7 when available, then tries Windows PowerShell 5.1. Their installed voice lists can differ. Set `DUCO_TTS=windows` to explicitly use only offline Windows audio. Without a functioning engine, open **Transcript**.
+
+[Microsoft Speech REST API](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/rest-text-to-speech) · [Supported voices](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support)

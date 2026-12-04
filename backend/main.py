@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.cases import router as cases_router
 from backend.api.mock_insurers import router as mock_insurers_router
+from backend.services.azure_speech import AzureSpeechProvider, DEFAULT_VOICE
 from backend.services.local_speech import WindowsSpeechProvider
 
 app = FastAPI(
@@ -13,8 +14,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-if os.getenv("DUCO_TTS") == "windows":
+speech_mode = os.getenv("DUCO_TTS")
+if speech_mode == "windows":
     app.state.tts_provider = WindowsSpeechProvider()
+elif speech_mode == "azure":
+    app.state.tts_provider = AzureSpeechProvider(
+        region=os.getenv("AZURE_SPEECH_REGION", ""),
+        key=os.getenv("AZURE_SPEECH_KEY", ""),
+        voice=os.getenv("DUCO_TTS_VOICE", DEFAULT_VOICE),
+    )
+    app.state.tts_fallback = WindowsSpeechProvider()
 
 app.add_middleware(
     CORSMiddleware,

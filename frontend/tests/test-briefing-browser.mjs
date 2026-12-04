@@ -33,10 +33,8 @@ try {
   assert.match(briefing.transcript, /Priya's out-of-pocket cost cannot be determined/);
   assert.match(briefing.transcript, /Household out-of-pocket cost cannot be determined/);
   const transcript = page.getByText(briefing.transcript, { exact: true });
-  if (!fallback) {
-    assert.equal(await transcript.isVisible(), false);
-    await page.getByText("Transcript", { exact: true }).click();
-  }
+  assert.equal(await transcript.isVisible(), false);
+  await page.getByText("Transcript", { exact: true }).click();
   await transcript.waitFor();
 
   const buttons = page.getByRole("group", { name: "Briefing playback" });
@@ -48,6 +46,12 @@ try {
   } else {
     assert.equal(briefing.audio_available, true);
     assert.equal(briefing.audio_mime_type, "audio/wav");
+    assert.ok(briefing.audio_provider && briefing.audio_voice_id && briefing.audio_voice);
+    await page.getByText(`Voice: ${briefing.audio_voice} · ${briefing.audio_provider}`, { exact: false }).waitFor();
+    if (briefing.audio_fallback) {
+      assert.ok(briefing.audio_fallback_reason);
+      await page.getByText(/Offline fallback/).waitFor();
+    }
     const decoded = Buffer.from(briefing.audio_data, "base64");
     if (process.env.DUCO_AUDIO_ARTIFACT_DIR) {
       await writeFile(join(process.env.DUCO_AUDIO_ARTIFACT_DIR, `${channel}-briefing.wav`), decoded);
@@ -99,8 +103,10 @@ try {
     ]);
     assert.equal(download.suggestedFilename(), "duco-patient-briefing.wav");
     assert.equal(await download.failure(), null);
-    await buttons.getByRole("button", { name: "Stop" }).click();
-    assert.equal(await audio.evaluate((media) => media.currentTime), 0);
+    assert.equal(await buttons.getByRole("button", { name: "Stop", exact: true }).count(), 0);
+    await seek.focus();
+    await page.keyboard.press("End");
+    assert.ok(await audio.evaluate((media) => media.currentTime) > 10);
     await buttons.getByRole("button", { name: "Replay" }).click();
     await page.waitForFunction(() => {
       const media = document.querySelector("audio");
@@ -115,7 +121,7 @@ try {
     assert.match(updated.transcript, /Insurer2: pending/);
     assert.notEqual(updated.audio_data, briefing.audio_data);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    console.log(`PASS ${channel} played non-silent synthesized WAV and verified pause, stop, replay, and invalidation`);
+    console.log(`PASS ${channel} played non-silent synthesized WAV and verified pause, seek, replay, and invalidation`);
   }
   assert.deepEqual(errors, []);
 } finally {

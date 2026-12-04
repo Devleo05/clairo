@@ -2,12 +2,14 @@
 from array import array
 import base64
 from io import BytesIO
+import json
 import re
+import shutil
 import subprocess
 import sys
 import wave
 
-from backend.services.outputs import SynthesizedAudio
+from backend.services.outputs import SpeechUnavailable, SynthesizedAudio
 
 
 _SCRIPT = r"""
@@ -25,6 +27,7 @@ try {
         @{ Expression = { $_.VoiceInfo.Name } })
     if ($voices.Count -eq 0) { throw 'No English speech voice is available' }
     $speech.SelectVoice($voices[0].VoiceInfo.Name)
+    $selected = @{ name = $speech.Voice.Name; id = $speech.Voice.Id } | ConvertTo-Json -Compress
     $speech.Rate = -1
     $speech.SetOutputToWaveStream($stream)
     $prompt = [System.Speech.Synthesis.PromptBuilder]::new($voices[0].VoiceInfo.Culture)
@@ -38,6 +41,8 @@ try {
     $output = [Console]::OpenStandardOutput()
     $stream.WriteTo($output)
     $output.Flush()
+    $metadata = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($selected))
+    [Console]::Error.WriteLine("DUCO_VOICE:" + $metadata)
 } finally {
     $speech.Dispose()
     $stream.Dispose()
@@ -91,8 +96,20 @@ class WindowsSpeechProvider:
     def synthesize(self, transcript: str) -> SynthesizedAudio:
         if sys.platform != "win32":
             raise RuntimeError("Windows Speech requires a Windows backend host")
+        # PowerShell 7 can expose OneCore voices unavailable to Windows PowerShell 5.1.
+        for name in ("pwsh.exe", "powershell.exe"):
+            executable = shutil.which(name)
+            if executable:
+                try:
+                    return self._synthesize(executable, transcript)
+                except (OSError, subprocess.SubprocessError, ValueError, wave.Error, EOFError):
+                    continue
+        raise SpeechUnavailable("Windows Speech could not generate audio with the installed voices.")
+
+    @staticmethod
+    def _synthesize(executable: str, transcript: str) -> SynthesizedAudio:
         result = subprocess.run(
-            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", _ENCODED_SCRIPT],
+            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", _ENCODED_SCRIPT],
             input=speech_sections(transcript).encode("utf-8"), capture_output=True,
             timeout=20, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
         )
@@ -105,4 +122,8 @@ class WindowsSpeechProvider:
             samples = array("h", pcm.readframes(pcm.getnframes()))
         if not any(samples):
             raise ValueError("Speech output was silent")
-        return SynthesizedAudio(data, "audio/wav", "wav")
+        marker = re.search(rb"DUCO_VOICE:([A-Za-z0-9+/=]+)", result.stderr)
+        if marker is None:
+            raise ValueError("Windows Speech did not report the selected voice")
+        selected = json.loads(base64.b64decode(marker[1]))
+        return SynthesizedAudio(data, "audio/wav", "wav", "Windows Speech", selected["name"], selected["id"])

@@ -91,7 +91,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
 5. In either insurer panel, click **Submit mock request**, then **Check mock status**. Expect **Mock status: pending**. The PDF remains a draft.
 6. Select **Generate Patient Briefing** and click **Play**. Listen for the payer order, three lakh fifty-two thousand rupees, sixty-eight thousand six hundred rupees, estimated out-of-pocket cost of twenty-nine thousand four hundred rupees, and the undetermined PT or household result.
-7. Use the icon named **Pause** to pause, **Stop** to return to the start, and **Replay** to hear the start again. Try the seek bar, volume and mute controls. Open **Transcript** to read the text or select **Download briefing audio** to save the WAV.
+7. Use the icon named **Pause** to pause and **Replay** to start from the beginning. Try the seek bar, volume and mute controls. Open **Transcript** to read the text or select **Download briefing audio** to save the WAV.
 
 ## Optional · Recovery and advanced checks
 
@@ -115,6 +115,6 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 - [ ] Priya and household patient responsibility stay undetermined.
 - [ ] Consolidated report and both separate draft PDFs opened and checked.
 - [ ] Mock request status checked without implying real approval.
-- [ ] Briefing heard. Pause, stop, replay and transcript checked.
+- [ ] Briefing heard. Pause, replay and transcript checked.
 - [ ] Light and dark are readable. Theme survives refresh. Keyboard focus is visible.
 - [ ] Timeout recovery and separate rollover checked if demonstrating advanced behavior.

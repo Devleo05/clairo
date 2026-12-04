@@ -284,12 +284,12 @@ select, .input-field input { color: var(--ink); background: var(--surface); bord
 .ambient-grid { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 .site-header, .workspace { position: relative; z-index: 1; }
 .ambient-grid::before {
-  content: ""; position: absolute; inset: 0 -24px -41.569px 0;
-  background: var(--edge); opacity: .075;
+  content: ""; position: absolute; inset: 0 0 0 -24px;
+  background: var(--edge); opacity: .036;
   mask: url("/isometric-lattice.svg") left top / 24px 41.569px repeat;
-  animation: lattice-drift 48s linear infinite;
+  animation: lattice-scroll 36s linear infinite;
 }
-@keyframes lattice-drift { to { transform: translate(-24px, -41.569px); } }
+@keyframes lattice-scroll { from { transform: translateX(0); } to { transform: translateX(24px); } }
 @media (prefers-reduced-motion: reduce) {
   .ambient-grid::before { animation: none; }
 }

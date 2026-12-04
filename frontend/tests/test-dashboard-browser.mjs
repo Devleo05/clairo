@@ -32,7 +32,17 @@ async function checkTheme() {
   assert.equal(await html.getAttribute("data-theme"), theme);
   const latticeAnimation = () => page.locator(".ambient-grid").evaluate(
     (element) => getComputedStyle(element, "::before").animationName);
-  assert.equal(await latticeAnimation(), "lattice-drift");
+  assert.equal(await latticeAnimation(), "lattice-scroll");
+  const timing = await page.locator(".ambient-grid").evaluate(element => {
+    const style = getComputedStyle(element, "::before");
+    const keyframes = element.getAnimations({ subtree: true })[0].effect.getKeyframes();
+    return [style.animationDuration, style.animationTimingFunction, style.animationIterationCount,
+      keyframes.map(frame => {
+        const offset = new DOMMatrix(frame.transform);
+        return [offset.m41, offset.m42];
+      })];
+  });
+  assert.deepEqual(timing, ["36s", "linear", "infinite", [[0, 0], [24, 0]]]);
   const toggle = page.getByRole("switch", { name: "Dark mode" });
   const other = theme === "dark" ? "light" : "dark";
   const clickOrigin = await toggle.boundingBox();
@@ -197,7 +207,7 @@ try {
       return context.state === "running" && !audio.muted && audio.currentTime > 1.2
         && samples.some((value) => Math.abs(value) > 0.01);
     });
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
   }
 
   await page.setViewportSize({ width: 390, height: 844 });

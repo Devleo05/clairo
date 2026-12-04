@@ -276,6 +276,13 @@ class SynthesizedAudio:
     content: bytes
     mime_type: str
     file_extension: str
+    provider: str | None = None
+    voice: str | None = None
+    voice_id: str | None = None
+
+
+class SpeechUnavailable(RuntimeError):
+    """An expected synthesis failure with a patient-safe public message."""
 
 
 class TextToSpeechProvider(Protocol):
@@ -291,6 +298,8 @@ def build_audio_briefing_response(
     preauth: Optional[List[Dict[str, Any]]] = None,
     payer_orders: Optional[Dict[str, Dict[str, Any]]] = None,
     household: Optional[Dict[str, Any]] = None,
+    fallback_provider: TextToSpeechProvider | None = None,
+    fallback_reason: str | None = None,
 ) -> Dict[str, Any]:
     """Keep the transcript usable if the local speech engine cannot produce audio."""
     transcript = build_audio_briefing_transcript(aarav_calc, priya_calc, preauth, payer_orders, household)
@@ -298,20 +307,31 @@ def build_audio_briefing_response(
         "transcript": transcript, "transcript_available": bool(transcript),
         "audio_available": False, "audio_mime_type": None, "audio_format": None,
         "audio_data": None, "audio_encoding": None,
+        "audio_provider": None, "audio_voice": None, "audio_voice_id": None,
+        "audio_fallback": False, "audio_fallback_reason": None,
         "audio_reason": "Local speech is disabled. Enable it on a supported Windows backend.",
     }
-    if provider is None:
-        return fallback
-    try:
-        audio = provider.synthesize(transcript)
-        extension = audio.file_extension.lower().lstrip(".")
-        if (not audio.content or not audio.mime_type.startswith("audio/")
-                or not audio.mime_type.partition("/")[2].strip() or not extension.isalnum()):
-            raise ValueError("Invalid audio metadata")
-    except Exception:
-        return {**fallback, "audio_reason": "Local speech could not generate audio. The transcript is available."}
-    return {
-        **fallback, "audio_available": True, "audio_mime_type": audio.mime_type,
-        "audio_format": extension, "audio_data": audio.content,
-        "audio_encoding": "base64", "audio_reason": None,
-    }
+    reason = fallback_reason
+    for engine, is_secondary in ((provider, False), (fallback_provider, True)):
+        if engine is None:
+            continue
+        try:
+            audio = engine.synthesize(transcript)
+            extension = audio.file_extension.lower().lstrip(".")
+            if (not audio.content or not audio.mime_type.startswith("audio/")
+                    or not audio.mime_type.partition("/")[2].strip() or not extension.isalnum()):
+                raise ValueError("Invalid audio metadata")
+        except Exception as exc:
+            if not is_secondary:
+                reason = str(exc) if isinstance(exc, SpeechUnavailable) else "Speech could not generate audio."
+            continue
+        return {
+            **fallback, "audio_available": True, "audio_mime_type": audio.mime_type,
+            "audio_format": extension, "audio_data": audio.content,
+            "audio_encoding": "base64", "audio_reason": None,
+            "audio_provider": audio.provider, "audio_voice": audio.voice, "audio_voice_id": audio.voice_id,
+            "audio_fallback": is_secondary, "audio_fallback_reason": reason if is_secondary else None,
+        }
+    if reason:
+        fallback["audio_reason"] = f"{reason} The transcript is available."
+    return fallback

@@ -8,6 +8,10 @@ export interface Briefing {
   audio_mime_type: string | null;
   audio_data: string | null;
   audio_reason: string | null;
+  audio_provider: string | null;
+  audio_voice: string | null;
+  audio_fallback: boolean;
+  audio_fallback_reason: string | null;
 }
 
 function timeLabel(value: number) {
@@ -56,23 +60,21 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
     }
   }
 
-  function stop() {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
-    setPosition(0);
-    setPlayError(false);
-  }
-
   const mutedOutput = muted || volume === 0;
   return (
     <div className="briefing">
       <p role="status" className="muted">
         {mediaError ? "This browser could not decode the audio. The transcript is available." :
           source ? (playing ? "Playing briefing." : "Audio ready.") :
-          briefing.audio_reason || "Audio unavailable. Read the transcript below."}
+          briefing.audio_reason || "Audio unavailable. Open Transcript below."}
       </p>
+      {source && briefing.audio_provider && (
+        <p className="muted text-xs">
+          Voice: {briefing.audio_voice || "unspecified"} · {briefing.audio_provider}
+          {briefing.audio_fallback && " · Offline fallback"}
+          {briefing.audio_fallback_reason && <span className="block">{briefing.audio_fallback_reason}</span>}
+        </p>
+      )}
       {source && (
         <audio ref={audioRef} preload="metadata" aria-label="Patient audio briefing" src={source}
           onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
@@ -86,7 +88,6 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
           <div role="group" aria-label="Briefing playback" className="actions">
             <PlayerButton name={playing ? "Pause" : "Play"} icon={playing ? "pause" : "play"} primary
               action={() => { if (playing) audioRef.current?.pause(); else void play(); }} />
-            <PlayerButton name="Stop" icon="stop" action={stop} />
             <PlayerButton name="Replay" icon="replay" action={() => void play(true)} />
           </div>
           <div className="audio-progress">
@@ -124,7 +125,7 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
       )}
       {playError && <p role="alert" className="feedback error"><Icon name="warning" />Playback could not start. Try Play again or read the transcript.</p>}
       {briefing.transcript_available && (
-        <details className="transcript" open={!source || mediaError ? true : undefined}>
+        <details className="transcript">
           <summary>Transcript</summary>
           <p>{briefing.transcript}</p>
         </details>
