@@ -36,3 +36,5 @@ Set `$env:DUCO_TTS = "windows"` in the API terminal before starting the backend.
 Chrome and Edge play the generated WAV with standard HTML audio. Browser voice availability does not affect this setup. Playback requires a user action and an enabled audio output. Use Play, Pause, Stop and Replay under the briefing. Authorization changes and new runs clear the previous briefing.
 
 Run `npm run test:briefing` with speech enabled and the dashboard running. The harness verifies non-silent decoded audio in the browser plus the playback controls. Use `DUCO_BROWSER_CHANNEL=chrome` to repeat in Chrome, or `DUCO_EXPECT_AUDIO=0` against a transcript-only backend. Set `DUCO_VERIFY_WINDOWS_TTS=1` when running backend checks to exercise the real Windows voice.
+
+For the complete four-input browser run with speech on the same reviewed case, set `$env:DUCO_VERIFY_BROWSER_AUDIO = "1"` before `npm run test:browser`. Use the separate briefing test for pause, replay and transcript fallback.

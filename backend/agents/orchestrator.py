@@ -421,6 +421,7 @@ def run_case_workflow(
                 "insurer": insurer, "coverage_designation": role, "status": "draft",
                 "status_source": "none", "missing_fields": missing,
                 "member_id": policy["member_id"], "policy_id": policy["policy_id"],
+                "policyholder_name": policy["primary_policyholder"].get("name") or "MISSING",
                 "requirements_by_cpt": requirements, "policy_config_version": policy["config_version"],
                 "letter_summary": (
                     f"Pre-auth draft for {insurer} ({policy['plan']}, {role}) - "

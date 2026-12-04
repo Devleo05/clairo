@@ -126,6 +126,10 @@ def test_insurer_pre_auth_pdf_contains_required_draft_details_and_headers():
         assert "DRAFT - NOT SUBMITTED - NOT APPROVED" in text
         assert insurer in text and designation.title() in text
         assert "Aarav Sen" in text
+        expected_holder = "Priya Sen" if insurer == "Insurer1" else "Aarav Sen"
+        assert f"Policyholder (fictional): {expected_holder}" in text
+        assert "MRI evidence source: Sen scenario MRI fixture" in text
+        assert "Clinical rationale" in text and "Independent treating-clinician justification" in text
         assert "Complete tear of the anterior cruciate ligament (ACL)" in text
         assert "Medial meniscus tear" in text
         assert "29888" in text and "INR 350,000" in text

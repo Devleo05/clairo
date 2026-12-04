@@ -24,6 +24,15 @@ def _missing_fields_text(fields: List[str]) -> str:
     return "; ".join(MISSING_FIELD_LABELS.get(value, value.replace("_", " ").title()) for value in fields)
 
 
+def _draft_rationale(findings: list[str] | None, procedures: list[dict] | None) -> str:
+    if not findings or not procedures:
+        return "MISSING - verified findings or procedures were not supplied."
+    return (
+        "The MRI findings support review of the procedures requested in the surgeon estimate. "
+        "Independent treating-clinician justification is not supplied."
+    )
+
+
 def build_preauth_letter_text(
     insurer: str,
     designation: str,
@@ -34,16 +43,12 @@ def build_preauth_letter_text(
     line_items: List[Dict[str, Any]] | None = None,
     member_id: str = "MISSING",
     policy_id: str = "MISSING",
+    policyholder_name: str = "MISSING",
+    mri_source: str = "MISSING",
+    estimate_source: str = "MISSING",
 ) -> str:
     """Generate an insurer-specific pre-authorization letter draft (never claims approval)."""
     missing_str = _missing_fields_text(missing_fields) if missing_fields else "None"
-    if findings is None:
-        findings = ["Complete tear of the anterior cruciate ligament (ACL)", "Medial meniscus tear"]
-    if line_items is None:
-        line_items = [
-        {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
-        {"code": "29881", "description": "Arthroscopy, knee, surgical; with meniscectomy", "amount_rupees": 100000},
-    ]
     procedure_lines = "\n".join(
         "- CPT {code}: {description} - {amount}".format(
             code=item.get("code") or "MISSING",
@@ -51,19 +56,22 @@ def build_preauth_letter_text(
             amount=paise_to_inr_str(int(item["amount_rupees"]) * 100)
             if item.get("amount_rupees") is not None else "MISSING",
         )
-        for item in line_items
+        for item in (line_items or [])
     ) or "MISSING (no validated procedure line items)"
     return (
         f"PRE-AUTHORIZATION REQUEST (DRAFT)\n"
         f"Date: {date.today().isoformat()}\n"
         f"To: {insurer} ({designation.upper()} coverage per configured mock rule)\n"
         f"Patient: {patient_name}\n"
+        f"Policyholder (fictional): {policyholder_name}\n"
+        f"MRI evidence source: {mri_source}\n"
         f"Clinical Findings: {'; '.join(findings) if findings else 'MISSING'}\n"
         f"ICD-10: MISSING (not supplied in the provided documents)\n"
+        f"Clinical rationale: {_draft_rationale(findings, line_items)}\n"
         f"Requested Procedures:\n{procedure_lines}\n"
         f"Estimated Total Cost: {paise_to_inr_str(estimated_total_paise) if estimated_total_paise is not None else 'MISSING'}\n"
         f"Member ID: {member_id} | Policy ID: {policy_id} | Treating Surgeon: MISSING | Hospital: MISSING\n"
-        f"Attachments: MRI report, Surgeon estimate\n"
+        f"Sources to attach: {mri_source}; {estimate_source}\n"
         f"Missing Information: {missing_str}\n"
         f"Status: DRAFT (not submitted; not approved)\n"
     )
@@ -79,6 +87,9 @@ def build_preauth_letter_pdf(
     line_items: List[Dict[str, Any]] | None = None,
     member_id: str = "MISSING",
     policy_id: str = "MISSING",
+    policyholder_name: str = "MISSING",
+    mri_source: str = "MISSING",
+    estimate_source: str = "MISSING",
 ) -> bytes:
     """Render a professional, insurer-specific draft PDF in memory."""
     from reportlab.lib import colors
@@ -88,16 +99,6 @@ def build_preauth_letter_pdf(
     from reportlab.lib.units import mm
     from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-    if findings is None:
-        findings = [
-            "Complete tear of the anterior cruciate ligament (ACL)",
-            "Medial meniscus tear",
-        ]
-    if line_items is None:
-        line_items = [
-            {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
-            {"code": "29881", "description": "Arthroscopy, knee, surgical; with meniscectomy", "amount_rupees": 100000},
-        ]
     buffer = BytesIO()
     document = SimpleDocTemplate(
         buffer, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
@@ -130,8 +131,10 @@ def build_preauth_letter_pdf(
         Paragraph("Date: {}".format(date.today().isoformat()), small_style),
         Paragraph("To: {} ({})".format(escape(insurer), escape(designation.title()) + " coverage per fictional mock configuration"), body_style),
         Paragraph("Patient: {}".format(escape(patient_name)), body_style),
+        Paragraph(f"Policyholder (fictional): {escape(policyholder_name)}", body_style),
         HRFlowable(width="100%", thickness=0.7, color=colors.HexColor("#d6dee7"), spaceBefore=1 * mm, spaceAfter=3 * mm),
         Paragraph("Clinical information", styles["Heading2"]),
+        Paragraph(f"MRI evidence source: {escape(mri_source)}", body_style),
     ]
     for finding in findings or []:
         story.append(Paragraph("- {}".format(escape(finding)), body_style))
@@ -139,6 +142,7 @@ def build_preauth_letter_pdf(
         story.append(Paragraph("MISSING - no clinical findings were extracted", body_style))
     story.extend([
         Paragraph("ICD-10: MISSING - not supplied in the provided documents", body_style),
+        Paragraph(f"Clinical rationale: {escape(_draft_rationale(findings, line_items))}", body_style),
         Spacer(1, 2 * mm),
         Paragraph("Requested procedures", styles["Heading2"]),
     ])
@@ -180,7 +184,7 @@ def build_preauth_letter_pdf(
         Paragraph(f"Policy ID: {escape(policy_id)}", body_style),
         Paragraph("Treating surgeon: MISSING", body_style),
         Paragraph("Hospital: MISSING", body_style),
-        Paragraph("Attachments: MRI report and surgeon estimate (synthetic demo documents)", body_style),
+        Paragraph(f"Sources to attach: {escape(mri_source)}; {escape(estimate_source)}", body_style),
         Paragraph("Missing information", styles["Heading2"]),
         Paragraph(escape(_missing_fields_text(missing_fields)) if missing_fields else "None", body_style),
         Spacer(1, 3 * mm),

@@ -1,58 +1,81 @@
-# duco-agent-ai-assessment
+# DuCO-Agent
 
-DuCO-Agent (Dual-Coverage Coordination-of-Benefits Agent) is an agentic, multi-modal AI system that helps people with dual health insurance coverage determine primary vs. secondary payer order, compute deterministic out-of-pocket costs, and generate insurer-specific pre-authorization letters.
+A local assessment demo for a dual-insurance household. The app combines synthetic clinical documents, fictional mock insurer responses, deterministic INR calculations and a human review queue. Use the tracked assets. No API key, database, real insurer account or patient data is required.
 
-## Repository Structure
+- [Demo walkthrough and browser tests](DEMO.md)
+- [Architecture and control flow](EXPLANATION.md)
+- [Final verification and assignment traceability](PLAN.md)
+- [Known limitations](remaining-gaps.md)
 
-- `context.md` - Index to the five-part project requirements and rules (`context-part-01.md` through `context-part-05.md`).
-- `rules.md` - Revised work, branch/PR cadence, and test-gate rules.
-- `sequence.md` - Nine ordered implementation prompts with verification steps after each prompt.
-- `implementation-status.md` - Verified implementation status.
-- `backend/` - Python / FastAPI backend, agent orchestration, and deterministic calculation modules.
-- `frontend/` - Next.js / React / TypeScript frontend.
-- `mock_data/` - Synthetic inputs, fictional insurer policy configs, and expected outputs.
+## Install
 
-## Synthetic Input Documents
+Use Python 3.12 and Node.js 22.13+ on Node 22, or Node 24+. The final gate used Python 3.12.10, Node 26.13.0, npm 11.20.0 and Tesseract 5.4.0.20240606 with English data. Tesseract is an operating-system dependency. The Python package only supplies the connector.
 
-Generate the assignment's multimodal demo fixtures from the repository root:
+### Windows PowerShell
 
-```bash
-./backend/venv/bin/python mock_data/generate_inputs.py
+Install Tesseract 5 with the English language data using the [Tesseract Windows installation instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html#windows). Run from the repository root, adjusting the Tesseract directory if needed:
+
+```powershell
+py -3.12 -m venv backend/venv
+& backend/venv/Scripts/python.exe -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+$env:Path = "C:/Program Files/Tesseract-OCR;$env:Path"
+tesseract --version
+tesseract --list-langs
 ```
 
-The generator creates `mock_data/inputs/priya_pt_invoice.png`, `aarav_mri_report.pdf`, and `surgeon_estimate.jpg`. These are labeled synthetic demo documents, not real medical records. The invoice has no stated ICD-10 or CPT code; sample service dates printed on it are explicitly labeled synthetic. `mock_data/inputs/user_query.txt` is the supplied text input and is kept as-is. The generator uses Pillow and PyMuPDF from `backend/requirements.txt`.
+Start the backend with the local English Windows speech voice enabled:
 
-The dashboard accepts optional PNG, JPEG, PDF, and text uploads before running a case. Uploaded bytes are validated and processed in memory; the case retains extracted fields and source metadata, not the file bytes. Searchable PDFs work without OCR. Image and scanned-PDF OCR require both the Python `pytesseract` connector and the separate Tesseract OCR program installed on the computer and available on `PATH`; this environment has the connector but not the program, so image OCR is explicitly marked unavailable and routed to human review. CPT candidates require explicit human confirmation before deterministic calculations use them.
-
-Uploads are limited to 10 MB per file. There is no aggregate multipart-size limit, authentication, or persistent encrypted case store. Cases and extracted values are held in process memory and lost on restart; use synthetic inputs only. This is an assessment demo, not a service for real patient data.
-
-Completed cases provide separate downloadable draft PDFs for Insurer1 and Insurer2. Each shows the configured primary/secondary designation, source findings and procedure amounts, missing information, and an explicit draft/not-submitted/not-approved status. These files are synthetic assessment outputs, not claim submissions or coverage decisions.
-
-The patient briefing uses validated calculation results and mock authorization status. Set `DUCO_TTS=windows` on the local Windows API host to enable WAV synthesis with an installed English voice. The transcript remains available if synthesis is disabled or fails. See [DEMO.md](DEMO.md) for playback and verification.
-
-## Demo walkthrough
-
-See [DEMO.md](DEMO.md) for the normal Sen scenario, expected mock calculation values, downloadable PDF checks, transcript-only briefing, and synthetic document intake/HITL path.
-
-## Running Locally
-
-1. **Backend** (from the repository root):
-   ```bash
-   ./backend/venv/bin/uvicorn backend.main:app --reload --port 8000
-   ```
-2. **Frontend**:
-   ```bash
-   cd frontend && npm run dev
-   ```
-   Open `http://localhost:3000`.
-
-The backend health endpoint is `http://localhost:8000/health`; interactive API documentation is at `http://localhost:8000/docs`.
-
-## Verification
-
-```bash
-./backend/venv/bin/python backend/run_checks.py
-cd frontend && npx tsc --noEmit
+```powershell
+$env:DUCO_TTS = "windows"
+& backend/venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-The optional real-image OCR integration check is skipped when the separate Tesseract OCR program is not installed or on `PATH`; the Python `pytesseract` connector alone is not the OCR engine. Check `implementation-status.md` for the latest observed results and `remaining-gaps.md` for known limitations.
+Keep the Tesseract PATH setting in the backend terminal. In a second terminal:
+
+```powershell
+npm --prefix frontend run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+### Applicable Unix setup
+
+Install Tesseract and English data with `sudo apt install tesseract-ocr tesseract-ocr-eng` on Debian/Ubuntu, or `brew install tesseract` on macOS. Confirm `eng` using `tesseract --list-langs`. [Tesseract package instructions](https://tesseract-ocr.github.io/tessdoc/Installation.html#platforms).
+
+```bash
+python3.12 -m venv backend/venv
+./backend/venv/bin/python -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+./backend/venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
+
+In a second terminal run `npm --prefix frontend run dev -- --hostname 127.0.0.1 --port 3000`. Unix uses the transcript fallback. The final runtime verification was on Windows.
+
+Open [the dashboard](http://localhost:3000). The API exposes [health](http://localhost:8000/health) and [interactive endpoint docs](http://localhost:8000/docs). For custom ports, set `DUCO_DASHBOARD_ORIGINS` on the backend and `NEXT_PUBLIC_API_BASE` on the frontend before starting or building them.
+
+## Inputs and expected results
+
+| Tracked file in `mock_data/inputs` | Case evidence |
+|---|---|
+| `priya_pt_invoice.png` | ₹30,000 PT invoice with synthetic dates and simulated handwritten notes. CPT 97161 and 97110 are candidates. ICD-10 is absent. |
+| `aarav_mri_report.pdf` | Complete ACL tear and medial meniscus tear. |
+| `surgeon_estimate.jpg` | CPT 29888 at ₹3,50,000 and CPT 29881 at ₹1,00,000. |
+| `user_query.txt` | Supplied voice-to-text request, used for intent detection. |
+
+Under fictional policy version `mock-2026-01`, Insurer2 is Aarav's primary payer and Insurer1 secondary. Estimated payments are ₹3,52,000 and ₹68,600, with ₹29,400 patient responsibility. Priya's order is Insurer1 then Insurer2. Her payment and OOP are undetermined, as is household OOP. Total household billed is ₹4,80,000. The separate fictional ledger scenario tests deductible rollover and period resets. [Sen oracle](mock_data/expected_outputs/sen_scenario_oracle.json) · [Rollover oracle](mock_data/expected_outputs/fictional_rollover_scenario.json)
+
+## Verify
+
+From PowerShell in the repository root:
+
+```powershell
+$env:DUCO_VERIFY_WINDOWS_TTS = "1"
+& backend/venv/Scripts/python.exe backend/run_checks.py
+& backend/venv/Scripts/python.exe -m pip check
+Set-Location frontend
+npx tsc --noEmit
+npm run test:cost-flow
+npm run lint
+npm run build
+```
+
+Use `./backend/venv/bin/python` on Unix. Leave `DUCO_VERIFY_WINDOWS_TTS` unset if the host has no supported voice. Tesseract probes skip when the executable is absent. The final Windows gate enabled both and required zero skips. For browser tests, start both services and follow [DEMO.md](DEMO.md).
