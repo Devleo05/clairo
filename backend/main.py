@@ -5,12 +5,16 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.cases import router as cases_router
 from backend.api.mock_insurers import router as mock_insurers_router
+from backend.services.local_speech import WindowsSpeechProvider
 
 app = FastAPI(
     title="DuCO-Agent API",
     description="Agentic Multi-Modal Insurance Coordination System",
     version="1.0.0"
 )
+
+if os.getenv("DUCO_TTS") == "windows":
+    app.state.tts_provider = WindowsSpeechProvider()
 
 app.add_middleware(
     CORSMiddleware,

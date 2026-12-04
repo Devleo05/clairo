@@ -26,7 +26,7 @@ Appendix A and §§5–17, 21–24, 29 govern acceptance. VERIFIED applies to th
 | FR-18, 20 | Per-insurer pre-auth requirements for both CPTs and response-backed status | **PARTIAL**. Mock endpoints exist and standalone submit/poll passes. The case makes no requirement checks and only produces drafts. | B |
 | Usability 20%, FR-19 | Separate insurer-specific clinical PDFs | **PARTIAL**. Two downloadable draft attachments and required-content tests exist. Roles, policy/clinical provenance and required-field completeness need end-to-end checks against §16. | B, D |
 | FR-21–22, 24 | Dashboard, visual cost flow, household totals and final report | **PARTIAL**. Per-claim cost flow and accessible table mapping verified. Complete combined breakdown and consolidated auditable report are absent. Browser accessibility, responsiveness and all output states are **UNVERIFIED**. | D |
-| FR-23 | Playable patient briefing and transcript | **BLOCKED** by OD-16. `api/cases.py` supports an injected provider and the UI has playback controls. Default app returns transcript with audio unavailable. Tests inject mock bytes. | E |
+| FR-23 | Playable patient briefing and transcript | **VERIFIED** on the Windows demo. Local PCM WAV played in Edge and Chrome with audio confirmed at the Windows output device. Transcript-only mode verified separately. | E |
 | FR-26–28, §§7, 23 | Suggested claim submission/streaming and deployment readiness | **PARTIAL**. Standalone claim endpoints and in-process resume exist. Streaming, restart-safe persistence, case-scoped auth, encryption and deletion are absent. Synthetic-only local demo is the assessed scope assumed here. | F |
 
 ## Preserve
@@ -76,8 +76,8 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 | A | Reviewed and merged in PR #32. |
 | B | Reviewed and merged in PR #33. |
 | C | Reviewed and merged in PR #34. |
-| D | Implemented on `feature/case-report-and-demo`. Review and merge pending. |
-| E | Pending review and merge of D. OD-16 remains open. |
+| D | Reviewed and merged in PR #35. |
+| E | OD-16 resolved for the Windows demo. Candidate on `feature/tts-output`; review and merge pending. |
 | F | Pending integration gates. |
 
 ### Milestone A candidate
@@ -132,3 +132,11 @@ Milestone C gate: 63 backend checks passed with real OCR, zero skips or failures
 - Backend gate: 64 passed with real OCR, zero skips or failures, including all 63 baseline checks. Frontend cost-flow checks, scoped ESLint, TypeScript and Next.js production build passed. No fixture modifications.
 - Actual production-browser gate: Edge and Chrome on Windows at 1365×900 and 390×844. Verified malformed transcript feedback, adding the fourth input to the same case, rejected and accepted totals, resume, household and individual oracle amounts, keyboard access to the flow table, tool audit, mock pending status, timeout and retry, and three PDF attachment downloads. Rendered all three PDFs and checked content, displayed payer roles and missing fields.
 - Remaining output gap: playable audio in E. This gate verified desktop and mobile-sized Chromium viewports. Safari, Firefox and assistive-technology runs were outside this gate.
+
+### Milestone E candidate
+
+- Synced merged PR #35 at `5094e61`. OD-16 uses opt-in `DUCO_TTS=windows`: Windows PowerShell and System.Speech produce PCM WAV locally. Prefer Indian English, then another enabled English desktop voice. No browser voice, API key, network synthesis or paid service is required. Other hosts and missing or failing voice engines retain the transcript.
+- The validated case supplies current payer order, insurer contributions, billed and out-of-pocket amounts, unknowns, current mock pre-authorization and next steps. Spoken text expands INR into Indian place values and paise and verbalizes insurer numbers. Audio requests retain release gates and reject a case changed during synthesis. The dashboard clears old playback on case or authorization changes and offers Play, Pause, Stop and Replay.
+- Backend gate: 69 passed, zero skips or failures, with real image OCR and a non-silent Windows PCM synthesis check enabled. All 64 existing checks were retained. Pip check, scoped ESLint, TypeScript, Next.js production build and cost-flow checks passed.
+- Actual playback passed in Edge and Chrome against the production build. Each browser sent non-silent generated speech to its audio output and passed pause, stop, replay and status-invalidation checks. A separate Windows WASAPI loopback check matched the captured device waveforms to the generated WAV in both browsers. Edge separately passed transcript-only mode and the full dashboard acceptance run.
+- F remains pending review and merge of E. Non-Windows audio synthesis is outside the selected local demo scope. See `DEMO.md` for activation and verification.

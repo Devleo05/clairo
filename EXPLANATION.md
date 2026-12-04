@@ -33,7 +33,7 @@ The expected mock calculation for Aarav is ₹4,50,000 billed, ₹3,52,000 prima
 4. The workflow supports validation, human checkpoints and resume, then calculates using integer paise and fictional policy configuration. The main orchestrator reads policy JSON directly; the separately implemented mock insurer HTTP endpoints are tested independently and are not called by the case workflow. The case store is process-local memory.
 5. Two separate insurer-specific pre-authorization PDFs can be downloaded. They remain drafts and are never represented as submitted or approved.
 6. The dashboard presents billed → primary → secondary → patient values for both cases, including explicit unknowns and a semantic table alternative.
-7. The patient briefing transcript uses calculated values. A TTS provider protocol may be injected for tests/integration, but no provider, voice or language is approved/configured. OD-16 stays open; by default the API reports transcript available and audio unavailable. The frontend renders an audio player only when audio data and MIME metadata exist.
+7. The briefing uses validated case results and current mock authorization status. The opt-in `DUCO_TTS=windows` provider synthesizes a WAV locally using an installed English Windows voice. The dashboard offers play, pause, stop and replay controls, with the transcript available regardless of audio availability.
 
 ## Security and scope review
 

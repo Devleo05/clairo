@@ -144,3 +144,7 @@ Approved fictional COB rules now produce payer-specific line allocations and aud
 ## Milestone D candidate · 2026-12-04
 
 Dashboard workflow, shared backend financial summary, downloadable case report and both insurer drafts verified against the running API in Edge and Chrome. Backend gate passed 64 of 64 checks. TypeScript, production build, scoped lint and cost-flow checks passed. See [PLAN.md](PLAN.md) for acceptance details and remaining gaps.
+
+## Milestone E candidate · 2026-12-04
+
+OD-16 is resolved for the Windows demo using opt-in local WAV synthesis. Real playback was verified in Edge and Chrome, including Windows device loopback. The transcript-only and stale-output paths were verified separately. All 69 backend checks passed with real OCR and Windows speech verification enabled. See [PLAN.md](PLAN.md) and [DEMO.md](DEMO.md).
