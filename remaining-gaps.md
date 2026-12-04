@@ -14,6 +14,6 @@ This summary reflects the current repository code and checks on 2026-12-04. Gene
 - A deterministic structured parser now handles the supplied synthetic MRI, PT invoice, and estimate text. Its typed fields carry source/page/evidence/confidence; estimate mismatches and low-confidence extraction require review, and Priya's suggested CPT mappings remain inferred candidates. This does not yet provide general-purpose clinical extraction or human code confirmation.
 - The dashboard and case API now accept document uploads, retain structured facts and file hashes rather than raw bytes, derive claims from those records, and pause/resume through explicit human review. The case store is still in-memory; uploaded image OCR remains unverified without the system Tesseract executable.
 - Pre-authorization PDF drafts are generated separately for each configured insurer. Actual submission and approval are not performed by the draft endpoint.
-- The dashboard does not yet show the requested visual cost-flow diagram.
+- The dashboard now shows billed → primary → secondary → patient responsibility for both claims, with a semantic table alternative. Browser-level visual review has not been performed.
 - Audio output is a transcript; synthesized audio remains open.
 - Priya's diagnosis and PT coverage are not supplied. Her out-of-pocket result must remain undetermined until required data is available.

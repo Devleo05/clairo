@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buildCostFlow, type CostFlowStatus } from "./costFlow";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
@@ -23,6 +24,71 @@ interface CaseState {
   preauth: Array<Record<string, any>>;
   human_checkpoints: Array<Record<string, any>>;
   audit: Array<{ ts: string; node: string; event_type: string; details: string }>;
+}
+
+const flowStatusStyle: Record<CostFlowStatus, string> = {
+  estimated: "bg-blue-50 text-blue-800 border-blue-200",
+  pending: "bg-amber-50 text-amber-900 border-amber-300",
+  confirmed: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  cannot_determine: "bg-slate-100 text-slate-700 border-slate-300",
+};
+
+function CostFlowView({
+  title,
+  calculation,
+  workflowStatus,
+}: {
+  title: string;
+  calculation: Record<string, any>;
+  workflowStatus: string;
+}) {
+  const stages = buildCostFlow(calculation, workflowStatus);
+  const tableCaption = `${title} values and calculation status`;
+
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h3 className="font-semibold text-sm">{title}</h3>
+      <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {stages.map((stage, index) => (
+          <li key={stage.key} className={`relative rounded-lg border p-3 ${flowStatusStyle[stage.status]}`}>
+            <div className="text-xs font-semibold min-h-8">{stage.label}</div>
+            <div className="text-lg font-bold">
+              {stage.amountPaise === null ? "Cannot be determined" : formatINR(stage.amountPaise)}
+            </div>
+            <span className="mt-2 inline-flex rounded-full border border-current/20 px-2 py-0.5 text-[11px] font-medium capitalize">
+              {stage.status.replaceAll("_", " ")}
+            </span>
+            <span className="sr-only">{stage.detail}</span>
+            {index < stages.length - 1 && (
+              <span aria-hidden="true" className="hidden lg:block absolute -right-3 top-1/2 z-10 text-slate-400">→</span>
+            )}
+          </li>
+        ))}
+      </ol>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-slate-700 underline underline-offset-2">View values as a table</summary>
+        <table className="mt-3 w-full border-collapse text-left text-sm">
+          <caption className="sr-only">{tableCaption}</caption>
+          <thead>
+            <tr className="border-b border-slate-300 text-xs text-slate-600">
+              <th scope="col" className="py-2 pr-3">Stage</th>
+              <th scope="col" className="py-2 pr-3">Amount</th>
+              <th scope="col" className="py-2">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stages.map((stage) => (
+              <tr key={stage.key} className="border-b border-slate-200">
+                <th scope="row" className="py-2 pr-3 font-medium">{stage.label}</th>
+                <td className="py-2 pr-3">{stage.amountPaise === null ? "Cannot be determined" : formatINR(stage.amountPaise)}</td>
+                <td className="py-2 capitalize">{stage.status.replaceAll("_", " ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </section>
+  );
 }
 
 export default function DashboardPage() {
@@ -240,34 +306,7 @@ export default function DashboardPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">Total Billed</div>
-                    <div className="text-lg font-bold">{formatINR(aaravCalc.billed_paise)}</div>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">
-                      Primary ({aaravCalc.primary?.insurer})
-                    </div>
-                    <div className="text-lg font-bold text-emerald-700">
-                      {formatINR(aaravCalc.primary?.payment_paise)}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">
-                      Secondary ({aaravCalc.secondary?.insurer})
-                    </div>
-                    <div className="text-lg font-bold text-emerald-700">
-                      {formatINR(aaravCalc.secondary?.payment_paise)}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">Patient Out-of-Pocket</div>
-                    <div className="text-lg font-bold text-slate-900">
-                      {formatINR(aaravCalc.patient_responsibility_paise)}
-                    </div>
-                  </div>
-                </div>
+                <CostFlowView title="Aarav cost flow" calculation={aaravCalc} workflowStatus={caseState.status} />
               </section>
             )}
 
@@ -285,6 +324,7 @@ export default function DashboardPage() {
                   Billed: {formatINR(priyaCalc.billed_paise)} — Final OOP cannot be determined.
                   Missing: {(priyaCalc.missing_fields || []).join(", ")}
                 </p>
+                <CostFlowView title="Priya cost flow" calculation={priyaCalc} workflowStatus={caseState.status} />
               </section>
             )}
 
