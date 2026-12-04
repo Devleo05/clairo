@@ -91,6 +91,9 @@ button, a, summary, label, input, select { -webkit-tap-highlight-color: transpar
 }
 .environment-label, .meta-label { font-size: .72rem; letter-spacing: .065em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .icon { width: 1.2em; height: 1.2em; flex: none; display: inline-block; background: currentColor; mask: var(--icon-image) center / contain no-repeat; }
+.brand-mark .icon { width: 1.6rem; height: 1.6rem; }
+.heading-icon { display: flex; align-items: center; gap: .34em; }
+.heading-icon .icon { width: .71em; height: .71em; }
 .skip-link { position: fixed; top: .5rem; left: .5rem; z-index: 3; transform: translateY(-200%); background: var(--surface); padding: .55rem .8rem; }
 .skip-link:focus { transform: none; }
 .theme-toggle {
@@ -172,10 +175,11 @@ select, .input-field input { color: var(--ink); background: var(--surface); bord
 .muted { color: var(--muted); }
 .unknown-value { color: var(--muted); font-size: .87rem; font-weight: 600; line-height: 1.28; }
 .status-tag {
-  display: inline-flex; width: fit-content; align-items: center; border: 1px solid currentColor; border-radius: 3px;
+  display: inline-flex; width: fit-content; align-items: center; gap: .25em; border: 1px solid currentColor; border-radius: 3px;
   color: var(--muted); background: var(--wash); padding: .12rem .35rem; font-size: .7rem; line-height: 1.35;
   font-weight: 700; text-transform: capitalize;
 }
+.status-tag .icon { width: 1em; height: 1em; }
 .status-tag:is([data-status="estimated"], [data-status="running"], [data-status="extracted"]) { color: var(--info-ink); background: var(--information); }
 .status-tag:is([data-status="pending"], [data-status="awaiting_human"], [data-status="needs_review"]) { color: var(--warning-ink); background: var(--warning); }
 .status-tag:is([data-status="blocked"], [data-status="rejected"]) { color: var(--error-ink); background: var(--error); }

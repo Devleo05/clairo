@@ -5,7 +5,7 @@ import { buildCostFlow, type CostCalculation } from "./costFlow";
 import { financialFields, formatINR, label, type CaseDocument, type CaseState } from "./caseDashboard";
 import ReviewCheckpoint from "./ReviewCheckpoint";
 import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
-import Icon from "./Icon";
+import Icon, { StatusIcon } from "./Icon";
 import ThemeToggle from "./ThemeToggle";
 import SelectedFiles from "./SelectedFiles";
 
@@ -41,7 +41,7 @@ function CostFlowView({
           <li key={stage.key} className="flow-stage" data-status={stage.status}>
             <span className="flow-label">{stage.label}</span>
             <strong className={stage.amountPaise === null ? "unknown-value" : "money"}>{formatINR(stage.amountPaise)}</strong>
-            <span className="status-tag" data-status={stage.status}>{label(stage.status)}</span>
+            <span className="status-tag" data-status={stage.status}><StatusIcon status={stage.status} />{label(stage.status)}</span>
             <span className="sr-only">{stage.detail}</span>
             {index < stages.length - 1 && <Icon name="arrow-right" className="flow-arrow" />}
           </li>
@@ -75,7 +75,7 @@ function DocumentEvidence({ document }: { document: CaseDocument }) {
       <details className="document-evidence">
         <summary>
           <span className="mono file-name">{document.source_filename}</span>
-          <span className="status-tag" data-status={document.extraction_status}>{label(document.extraction_status)}</span>
+          <span className="status-tag" data-status={document.extraction_status}><StatusIcon status={document.extraction_status} />{label(document.extraction_status)}</span>
         </summary>
         <div className="evidence-content">
           {document.patient_name?.value && <p>Patient: {document.patient_name.value}</p>}
@@ -194,7 +194,7 @@ export default function DashboardPage() {
       <header className="site-header">
         <div className="shell masthead">
           <div className="brand" aria-label="DuCO-Agent">
-            <span className="brand-mark"><Icon name="shield-check" /></span>
+            <span className="brand-mark"><Icon name="duco-mark" /></span>
             <span>DuCO<span className="brand-suffix"> / Agent</span></span>
           </div>
           <div className="masthead-tools">
@@ -212,7 +212,7 @@ export default function DashboardPage() {
             {!caseState && (
               <ol className="intro-steps" aria-label="Case workflow">
                 <li><Icon name="file-text" /> Add case files</li>
-                <li><Icon name="activity" /> Review extracted evidence</li>
+                <li><Icon name="evidence" /> Review extracted evidence</li>
                 <li><Icon name="download" /> Download results</li>
               </ol>
             )}
@@ -262,19 +262,19 @@ export default function DashboardPage() {
         <div role="status" aria-live="polite" className={activity ? "feedback busy" : "sr-only"}>
           {activity && <Icon name="activity" />}{activity || (caseState ? label(caseState.status) : "")}
         </div>
-        {error && <div role="alert" className="feedback error"><strong>Error</strong> {error}</div>}
+        {error && <div role="alert" className="feedback error"><Icon name="warning" /><strong>Error</strong> {error}</div>}
 
         {caseState && (
           <div className="results" aria-busy={loading}>
             <section className="case-strip" aria-label="Current case">
               <div><span className="meta-label">Case ID</span><span className="mono file-name">{caseState.case_id}</span></div>
               <div><span className="meta-label">Current step</span><span className="mono capitalize">{label(caseState.current_node)}</span></div>
-              <span className="status-tag" data-status={caseState.status}>{label(caseState.status)}</span>
+              <span className="status-tag" data-status={caseState.status}><StatusIcon status={caseState.status} />{label(caseState.status)}</span>
             </section>
 
             {(caseState.status === "blocked" || caseState.status === "running") && !loading && (
               <section aria-label="Workflow recovery" className="panel warning-panel">
-                <h2>{caseState.status === "blocked" ? "Insurer lookup blocked" : "Workflow paused"}</h2>
+                <h2 className="heading-icon"><Icon name={caseState.status === "blocked" ? "blocked" : "pending"} />{caseState.status === "blocked" ? "Insurer lookup blocked" : "Workflow paused"}</h2>
                 <p>{caseState.validations.filter((item) => item.result === "fail").at(-1)?.details || "Continue the current run."}</p>
                 <button className="button primary"
                   onClick={() => void perform("Resuming workflow", () => runCase(casePath, caseState.status === "running" && simLowConf))}>
@@ -285,7 +285,7 @@ export default function DashboardPage() {
 
             {caseState.status === "awaiting_human" && (
               <section className="review-queue" aria-labelledby="review-heading">
-                <h2 id="review-heading">Human review required</h2>
+                <h2 id="review-heading" className="heading-icon"><Icon name="evidence" />Human review required</h2>
                 <p className="muted">Check each item against its source. Financial results appear after review.</p>
                 {caseState.human_checkpoints.filter((cp) => cp.status === "open").map((cp) => (
                   <ReviewCheckpoint key={cp.checkpoint_id} checkpoint={cp} busy={loading} resolve={resolveCheckpoint} />
@@ -296,7 +296,7 @@ export default function DashboardPage() {
             {summary && (
               <section className="panel household" aria-labelledby="household-heading">
                 <div className="panel-heading">
-                  <h2 id="household-heading">Household financial breakdown</h2>
+                  <h2 id="household-heading" className="heading-icon"><Icon name="finance" />Household financial breakdown</h2>
                   <a className="button primary" href={`${API_BASE}/api/cases${casePath}/report/pdf`}>
                     <Icon name="download" /> Download case report PDF
                   </a>
@@ -319,7 +319,7 @@ export default function DashboardPage() {
                     <h2>{claim.patient}</h2>
                     <p className="muted capitalize">{label(claim.kind)}</p>
                   </div>
-                  <span className="status-tag" data-status={claim.status}>{label(claim.status)}</span>
+                  <span className="status-tag" data-status={claim.status}><StatusIcon status={claim.status} />{label(claim.status)}</span>
                 </div>
                 <div className="coverage-strip">
                   {claim.payer_order.primary && claim.payer_order.secondary && (
@@ -341,7 +341,7 @@ export default function DashboardPage() {
                 {caseState.plan.map((step) => (
                   <li key={step.step} data-status={step.status}>
                     <span className="capitalize">{label(step.step)}</span>
-                    <span className="status-tag" data-status={step.status}>{label(step.status)}</span>
+                    <span className="status-tag" data-status={step.status}><StatusIcon status={step.status} />{label(step.status)}</span>
                   </li>
                 ))}
               </ol>
@@ -353,13 +353,13 @@ export default function DashboardPage() {
 
             {caseState.preauth.length > 0 && (
               <section className="panel">
-                <div className="panel-heading"><h2>Pre-Authorization Letter Drafts</h2><Icon name="file-text" /></div>
+                <div className="panel-heading"><h2>Pre-Authorization Letter Drafts</h2><Icon name="coverage" /></div>
                 <div className="letter-grid">
                   {caseState.preauth.map((pa) => (
                     <article key={pa.insurer} className="letter">
                       <div className="panel-heading">
                         <h3>{pa.insurer} <span className="muted">({pa.coverage_designation})</span></h3>
-                        <span className="status-tag" data-status={pa.status}>Mock status: {label(pa.status)}</span>
+                        <span className="status-tag" data-status={pa.status}><StatusIcon status={pa.status} />Mock status: {label(pa.status)}</span>
                       </div>
                       <p>{pa.letter_summary}</p>
                       <p className="muted">Missing fields: {(pa.missing_fields || []).join(", ")}</p>
@@ -399,7 +399,7 @@ export default function DashboardPage() {
                 <div className="panel-heading">
                   <h2>Patient Audio Briefing</h2>
                   <button onClick={fetchAudioTranscript} disabled={loading} className="button primary">
-                    <Icon name="headphones" /> Generate Patient Briefing
+                    <Icon name="briefing" /> Generate Patient Briefing
                   </button>
                 </div>
                 {audioBriefing && <BriefingPlayer briefing={audioBriefing} />}

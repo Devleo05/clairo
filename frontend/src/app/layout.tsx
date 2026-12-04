@@ -4,7 +4,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "DuCO-Agent | Coverage coordination",
   description: "Review documents and coordinate payments between two fictional health insurance plans.",
-  icons: { icon: "/icons/shield-check.svg" },
 };
 
 // Run before paint. The root theme attribute is the only pre-hydration mutation.

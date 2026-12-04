@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import Icon from "./Icon";
 
 export interface Briefing {
   transcript: string;
@@ -79,7 +80,7 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
           )}
         </>
       )}
-      {playError && <p role="alert" className="feedback error">Playback could not start. Try Play again or read the transcript.</p>}
+      {playError && <p role="alert" className="feedback error"><Icon name="warning" />Playback could not start. Try Play again or read the transcript.</p>}
       <div className="transcript"><h3>Transcript</h3><p>{briefing.transcript}</p></div>
     </div>
   );
