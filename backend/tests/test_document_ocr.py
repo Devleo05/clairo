@@ -10,6 +10,7 @@ import fitz
 from PIL import Image
 
 from backend.services import extraction
+from backend.services.document_structuring import structure_document
 
 
 def _normalize(text: str) -> str:
@@ -117,7 +118,42 @@ def test_real_tesseract_ocr_of_generated_invoice_when_available():
         raise SkipTest(unavailable_reason)
     image = (Path(__file__).resolve().parents[2] / "mock_data/inputs/priya_pt_invoice.png").read_bytes()
     result = extraction.extract_document_text("priya_pt_invoice.png", image)
-    assert result["status"] in {"extracted", "needs_review"}
+    assert result["status"] == "needs_review"
     text = _normalize(result["text"]).lower()
     assert "priya" in text
-    assert "30,000" in text or "30000" in text
+    conflicts = result["pages"][0]["amount_conflicts"]
+    assert conflicts[0]["label"] == "total charges"
+    candidates = {item["value_rupees"] for item in conflicts[0]["candidates"]}
+    assert {30000, 230000}.issubset(candidates)
+    structured = structure_document(result)
+    assert structured.stated_total_rupees.value == 230000
+    assert structured.review_required
+    assert structured.ocr_amount_conflicts
+
+
+def test_real_tesseract_estimate_total_candidates_retain_the_conflict():
+    _, unavailable_reason = extraction._tesseract_module()
+    if unavailable_reason:
+        raise SkipTest(unavailable_reason)
+    path = Path(__file__).resolve().parents[2] / "mock_data/inputs/surgeon_estimate.jpg"
+    result = extraction.extract_document_text(path.name, path.read_bytes())
+
+    assert result["status"] == "needs_review"
+    conflict = next(item for item in result["pages"][0]["amount_conflicts"]
+                    if item["label"] == "estimated total")
+    candidates = {item["value_rupees"] for item in conflict["candidates"]}
+    assert 450000 in candidates
+    assert 2450000 in candidates
+
+
+def test_real_tesseract_ocr_fallback_for_scanned_pdf_when_available():
+    _, unavailable_reason = extraction._tesseract_module()
+    if unavailable_reason:
+        raise SkipTest(unavailable_reason)
+    image = (Path(__file__).resolve().parents[2] / "mock_data/inputs/priya_pt_invoice.png").read_bytes()
+    result = extraction.extract_document_text("scanned_invoice.pdf", _scanned_pdf(image))
+
+    assert result["status"] in {"extracted", "needs_review"}
+    assert result["pages"][0]["method"] == "tesseract"
+    assert "30,000" in result["text"] or "30000" in result["text"]
+    assert result["text"].strip()

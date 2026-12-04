@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -23,6 +24,8 @@ CPT_REFERENCE: Dict[str, str] = {
 
 OCR_CONFIDENCE_THRESHOLD = 60.0
 MAX_OCR_ATTEMPTS = 2
+_OCR_AMOUNT_LABEL = re.compile(r"(?:TOTAL\s+CHARGES|ESTIMATED\s+TOTAL|ESTIMATED\s+CHARGE)", re.IGNORECASE)
+_OCR_AMOUNT_VALUE = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{2,3})+|\d+)(?!\d)")
 
 
 def validate_upload(filename: str, content: bytes, max_bytes: int = 10 * 1024 * 1024) -> Tuple[str, str]:
@@ -100,7 +103,7 @@ def _tesseract_module() -> Tuple[Optional[Any], Optional[str]]:
     return pytesseract, None
 
 
-def _run_tesseract(image: Any) -> Dict[str, Any]:
+def _run_tesseract(image: Any, config: str = "--psm 6") -> Dict[str, Any]:
     """Run one bounded OCR call and return its text and mean word confidence."""
     pytesseract, unavailable_reason = _tesseract_module()
     if pytesseract is None:
@@ -108,16 +111,27 @@ def _run_tesseract(image: Any) -> Dict[str, Any]:
 
     data = pytesseract.image_to_data(
         image,
-        config="--psm 6",
+        config=config,
         output_type=pytesseract.Output.DICT,
         timeout=10,
     )
-    words = []
+    lines: Dict[Tuple[int, int, int], List[Dict[str, Any]]] = {}
     confidences = []
-    for value, raw_confidence in zip(data.get("text", []), data.get("conf", [])):
+    for index, (value, raw_confidence) in enumerate(zip(data.get("text", []), data.get("conf", []))):
         word = str(value).strip()
         if word:
-            words.append(word)
+            key = (
+                int(data.get("block_num", [0] * len(data.get("text", [])))[index]),
+                int(data.get("par_num", [0] * len(data.get("text", [])))[index]),
+                int(data.get("line_num", [index] * len(data.get("text", [])))[index]),
+            )
+            lines.setdefault(key, []).append({
+                "word": word,
+                "left": int(data.get("left", [0] * len(data.get("text", [])))[index]),
+                "top": int(data.get("top", [0] * len(data.get("text", [])))[index]),
+                "width": int(data.get("width", [0] * len(data.get("text", [])))[index]),
+                "height": int(data.get("height", [0] * len(data.get("text", [])))[index]),
+            })
         try:
             confidence = float(raw_confidence)
         except (TypeError, ValueError):
@@ -125,7 +139,98 @@ def _run_tesseract(image: Any) -> Dict[str, Any]:
         if confidence >= 0:
             confidences.append(confidence)
     mean_confidence = sum(confidences) / len(confidences) if confidences else None
-    return {"text": " ".join(words), "confidence": mean_confidence}
+    text_lines = []
+    amount_regions = []
+    occurrences: Dict[str, int] = {}
+    for entries in lines.values():
+        words = [entry["word"] for entry in entries]
+        line = " ".join(words)
+        text_lines.append(line)
+        label_match = _OCR_AMOUNT_LABEL.search(line)
+        if not label_match:
+            continue
+        label = re.sub(r"\s+", " ", label_match.group(0)).lower()
+        occurrence = occurrences.get(label, 0)
+        occurrences[label] = occurrence + 1
+        cursor = 0
+        for entry in entries:
+            start = line.find(entry["word"], cursor)
+            cursor = start + len(entry["word"])
+            if start < label_match.end():
+                continue
+            if _OCR_AMOUNT_VALUE.fullmatch(entry["word"].lstrip("=₹$")):
+                amount_regions.append({
+                    "key": "{}:{}".format(label, occurrence),
+                    "left": entry["left"],
+                    "top": entry["top"],
+                    "width": entry["width"],
+                    "height": entry["height"],
+                })
+                break
+    return {
+        "text": "\n".join(text_lines),
+        "confidence": mean_confidence,
+        "amount_regions": amount_regions,
+    }
+
+
+def _ocr_amount_crop(image: Any, region: Dict[str, Any]) -> Optional[int]:
+    """Read a labelled amount token in isolation, excluding surrounding text."""
+    try:
+        import pytesseract
+        left = max(0, int(region["left"]) - 4)
+        top = max(0, int(region["top"]) - 8)
+        right = min(image.width, int(region["left"] + region["width"]) + 6)
+        bottom = min(image.height, int(region["top"] + region["height"]) + 8)
+        crop = image.crop((left, top, right, bottom))
+        crop = crop.resize((max(1, crop.width * 4), max(1, crop.height * 4)))
+        text = pytesseract.image_to_string(
+            crop,
+            config="--psm 7 -c tessedit_char_whitelist=0123456789,",
+            timeout=10,
+        )
+    except Exception:
+        return None
+    match = _OCR_AMOUNT_VALUE.search(text)
+    return int(match.group(1).replace(",", "")) if match else None
+
+
+def _labelled_amounts(text: str) -> Dict[str, Dict[str, Any]]:
+    """Read numeric candidates on labelled total/charge lines for OCR cross-checks."""
+    amounts: Dict[str, Dict[str, Any]] = {}
+    occurrences: Dict[str, int] = {}
+    for line in text.splitlines():
+        label_match = _OCR_AMOUNT_LABEL.search(line)
+        if not label_match:
+            continue
+        label = re.sub(r"\s+", " ", label_match.group(0)).lower()
+        occurrence = occurrences.get(label, 0)
+        occurrences[label] = occurrence + 1
+        value_match = _OCR_AMOUNT_VALUE.search(line[label_match.end():])
+        if not value_match:
+            continue
+        amounts["{}:{}".format(label, occurrence)] = {
+            "label": label,
+            "value_rupees": int(value_match.group(1).replace(",", "")),
+            "text": line.strip(),
+        }
+    return amounts
+
+
+def _amount_conflicts(candidates: Dict[str, Dict[str, Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Return labelled amounts for which independent OCR passes disagree."""
+    keys = set().union(*(values.keys() for values in candidates.values())) if candidates else set()
+    conflicts = []
+    for key in sorted(keys):
+        observations = [
+            {"method": method, **values[key]}
+            for method, values in candidates.items()
+            if key in values
+        ]
+        values = {item["value_rupees"] for item in observations}
+        if len(values) > 1:
+            conflicts.append({"label": observations[0]["label"], "candidates": observations})
+    return conflicts
 
 
 def _ocr_image(image_source: Any, filename: str, page_number: int) -> Dict[str, Any]:
@@ -152,6 +257,7 @@ def _ocr_image(image_source: Any, filename: str, page_number: int) -> Dict[str, 
         return {**base, "status": "error", "reason": str(exc)}
 
     candidate: Dict[str, Any] = {"text": "", "confidence": None}
+    amount_conflicts: List[Dict[str, Any]] = []
     try:
         for attempt in range(MAX_OCR_ATTEMPTS):
             candidate = _run_tesseract(prepared)
@@ -165,6 +271,33 @@ def _ocr_image(image_source: Any, filename: str, page_number: int) -> Dict[str, 
                 break
             if attempt + 1 < MAX_OCR_ATTEMPTS:
                 prepared = prepared.point(lambda pixel: 255 if pixel >= 170 else 0)
+        if _labelled_amounts(base["text"]):
+            try:
+                from PIL import ImageEnhance
+
+                contrast_text = _run_tesseract(
+                    ImageEnhance.Contrast(preprocess_image(image_source)).enhance(2.0),
+                    config="--psm 6",
+                ).get("text", "")
+                sparse_text = _run_tesseract(preprocess_image(image_source), config="--psm 11").get("text", "")
+                candidate_amounts = {
+                    "default": _labelled_amounts(base["text"]),
+                    "high_contrast": _labelled_amounts(contrast_text),
+                    "sparse_text": _labelled_amounts(sparse_text),
+                }
+                crop_amounts = {}
+                for region in candidate.get("amount_regions", []):
+                    amount = _ocr_amount_crop(preprocess_image(image_source), region)
+                    if amount is not None:
+                        crop_amounts[region["key"]] = {
+                            "label": region["key"].rsplit(":", 1)[0],
+                            "value_rupees": amount,
+                            "text": str(amount),
+                        }
+                candidate_amounts["currency_crop"] = crop_amounts
+                amount_conflicts = _amount_conflicts(candidate_amounts)
+            except Exception as exc:
+                return {**base, "status": "error", "reason": "OCR amount cross-check failed: {}".format(exc)}
     except (FileNotFoundError, OSError) as exc:
         return {**base, "status": "unavailable", "reason": str(exc)}
     except Exception as exc:
@@ -172,13 +305,17 @@ def _ocr_image(image_source: Any, filename: str, page_number: int) -> Dict[str, 
 
     if not base["text"]:
         return {**base, "status": "error", "reason": "OCR returned no text"}
-    status = (
-        "needs_review"
-        if base["confidence"] is not None
+    confidence_review = (
+        base["confidence"] is not None
         and float(base["confidence"]) < OCR_CONFIDENCE_THRESHOLD
-        else "extracted"
     )
-    return {**base, "status": status, "reason": None}
+    status = "needs_review" if confidence_review or amount_conflicts else "extracted"
+    reason = (
+        "Independent OCR passes disagree on a labelled amount; verify it before calculation"
+        if amount_conflicts
+        else ("OCR confidence requires human verification" if confidence_review else None)
+    )
+    return {**base, "status": status, "reason": reason, "amount_conflicts": amount_conflicts}
 
 
 def _aggregate_result(

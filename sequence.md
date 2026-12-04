@@ -1,16 +1,16 @@
 # DuCO-Agent Prompt Sequence
 
-Run these **nine prompts in order, one feature at a time**. Each prompt has its own feature branch, verification gate, semantic commit, and PR. Do not execute prompts in parallel or start the next prompt until the current PR is merged. Follow [rules.md](rules.md) and the full project requirements linked from [context.md](context.md).
+Run these **nine prompts in order, one feature at a time**. Each prompt has its own feature branch, verification gate, semantic commit, and PR. Do not execute prompts in parallel. Finish, verify, commit, push, and open the current prompt's PR before moving to the next prompt. Unless the user asks to wait for merge, stack the next feature branch on the previous feature branch and target its PR at that predecessor; record the dependency in both PR descriptions. Follow [rules.md](rules.md) and the full project requirements linked from [context.md](context.md).
 
 The assignment screenshots are reflected in the sequence: the four named input files, Priya/Aarav scenario, exact estimate amounts, assessment rubric, feature-branch rule, semantic commits, and PR workflow. The files are synthetic fixtures; never imply they are real medical or insurance records.
 
 ## Required loop for every prompt
 
-1. After the previous prompt's PR merges, update local `main` and create only the branch named for the next prompt below.
+1. After the previous prompt's PR is open, create only the branch named for the next prompt below from the previous feature branch unless the user directs a different base.
 2. Implement only that prompt's feature and add focused tests.
 3. Run its verification gate. If anything fails, fix it on the same branch and rerun the gate; do not continue.
-4. When all checks pass, update status documentation, create a semantic commit, push the branch, and open one PR targeting `main` with a description limited to that feature.
-5. Stop after opening the PR. Continue to the next prompt only after it is merged (or the user explicitly chooses a different sequence).
+4. When all checks pass, update status documentation, create a semantic commit, push the branch, and open one PR targeting its predecessor branch in the stack with a description limited to that feature. Target `main` only if the user explicitly directs it.
+5. Once the PR is open and the status log is updated, continue to the next prompt. Do not merge predecessor PRs or target `main` unless the user directs that workflow.
 
 | Prompt | Branch |
 |---:|---|
@@ -166,7 +166,7 @@ Add or update a small test for any pure flow-data mapping introduced. Keep the e
 - `cd frontend && npx tsc --noEmit` — exits successfully.
 - `./backend/venv/bin/python backend/run_checks.py` — all checks pass.
 - Confirm Priya's unknown amount is represented as unknown/pending, not ₹0; confirm the diagram uses the calculation values without recomputing them in the UI.
-- Then commit, push, and open the Prompt 7 PR; wait for it to merge before Prompt 8.
+- Then commit, push, and open the Prompt 7 PR; continue to Prompt 8 on a stacked branch unless the user asks to wait for merge.
 
 ## Prompt 8 — Resolve the audio output decision and add a safe TTS path
 
@@ -175,7 +175,7 @@ Add or update a small test for any pure flow-data mapping introduced. Keep the e
 ### Prompt
 
 ```text
-After Prompt 7's PR merges, create branch `feature/audio-briefing` from the updated `main`. Read context-part-03.md §17.4 and context-part-05.md §27.3 (especially OD-16). Do not silently choose a paid provider, voice, language, or send case data to a third party. Implement a provider interface with a transcript-only fallback when no approved TTS configuration is present. If an approved provider/configuration is already present in the repository, implement it behind that interface; otherwise record OD-16 as open and leave synthesis disabled by default.
+After Prompt 7's PR is open, create branch `feature/audio-briefing` from `feature/cost-flow`. Read context-part-03.md §17.4 and context-part-05.md §27.3 (especially OD-16). Do not silently choose a paid provider, voice, language, or send case data to a third party. Implement a provider interface with a transcript-only fallback when no approved TTS configuration is present. If an approved provider/configuration is already present in the repository, implement it behind that interface; otherwise record OD-16 as open and leave synthesis disabled by default.
 
 Add tests for transcript consistency with validated calculation values, missing-provider fallback, and audio response metadata when a mock provider is injected. Never announce an audio file exists when only a transcript is returned. Run the full backend check runner and frontend type check; stop on failure.
 ```
@@ -185,7 +185,7 @@ Add tests for transcript consistency with validated calculation values, missing-
 - `./backend/venv/bin/python backend/run_checks.py` — all checks pass.
 - `cd frontend && npx tsc --noEmit` — exits successfully.
 - Without a configured provider, response clearly reports transcript available and audio unavailable. With an injected mock, verify a valid audio payload and MIME type without external calls.
-- Then commit, push, and open the Prompt 8 PR; wait for it to merge before Prompt 9.
+- Then commit, push, and open the Prompt 8 PR; continue to Prompt 9 on a stacked branch unless the user asks to wait for merge.
 
 ## Prompt 9 — Final integration, security review, and demo readiness
 
@@ -194,9 +194,9 @@ Add tests for transcript consistency with validated calculation values, missing-
 ### Prompt
 
 ```text
-After Prompt 8's PR merges, create branch `chore/integration-demo` from the updated `main`. Review all changes from Prompts 1–8 against the assessment rubric in context-part-05.md §26 and acceptance criteria in §29. Fix integration gaps without redoing completed setup. Add a concise demo walkthrough that uses the synthetic files and demonstrates a normal path plus one failure/HITL path. Review upload size/type handling, sensitive-data logging, in-memory retention, missing values, mock labels, and status provenance; document limitations rather than claiming unimplemented security controls.
+After Prompt 8's PR is open, create branch `chore/integration-demo` from `feature/audio-briefing`. Review all changes from Prompts 1–8 against the assessment rubric in context-part-05.md §26 and acceptance criteria in §29. Fix integration gaps without redoing completed setup. Add a concise demo walkthrough that uses the synthetic files and demonstrates a normal path plus one failure/HITL path. Review upload size/type handling, sensitive-data logging, in-memory retention, missing values, mock labels, and status provenance; document limitations rather than claiming unimplemented security controls.
 
-Run the full backend check runner, frontend type check, and a backend smoke check for /health and /docs. Verify the generated fixtures, PDFs, cost flow, transcript/audio fallback, and audit trail. Update README.md, implementation-status.md, remaining-gaps.md, and EXPLANATION.md with only observed results. After all checks pass, commit, push, and open the Prompt 9 PR targeting `main`.
+Run the full backend check runner, frontend type check, and a backend smoke check for /health and /docs. Verify the generated fixtures, PDFs, cost flow, transcript/audio fallback, and audit trail. Update README.md, implementation-status.md, remaining-gaps.md, and EXPLANATION.md with only observed results. After all checks pass, commit, push, and open the Prompt 9 PR targeting `feature/audio-briefing`.
 ```
 
 ### Verification after Prompt 9
@@ -204,4 +204,4 @@ Run the full backend check runner, frontend type check, and a backend smoke chec
 - `./backend/venv/bin/python backend/run_checks.py` — all checks pass.
 - `cd frontend && npx tsc --noEmit` — exits successfully.
 - Start the backend and verify `/health` and `/docs` respond; perform the documented browser demo only if the browser environment is available.
-- Confirm docs distinguish implemented, tested, and still-open work. Then commit, push, and open the Prompt 9 PR; stop until it is reviewed/merged.
+- Confirm docs distinguish implemented, tested, and still-open work. Then commit, push, and open the Prompt 9 PR targeting `feature/audio-briefing`; stop after reporting the PR link.

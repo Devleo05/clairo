@@ -26,6 +26,11 @@ def _log(state: CaseState, node: str, event_type: str, details: str) -> None:
     state.audit.append(AuditEvent(node=node, event_type=event_type, details=details))
 
 
+def _confirmed_total(resolution: Dict[str, Any]) -> Optional[int]:
+    value = resolution.get("confirmed_total_rupees")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
 def _resolved_for(state: CaseState, key: str, filename: Optional[str] = None) -> Optional[HumanCheckpoint]:
     for checkpoint in state.human_checkpoints:
         if checkpoint.status != "resolved":
@@ -41,13 +46,13 @@ def _resolved_for(state: CaseState, key: str, filename: Optional[str] = None) ->
                 return checkpoint
         elif key == "document_extraction" and resolution.get("confirmed") is True:
             return checkpoint
-        elif key == "total_mismatch" and resolution.get("confirmed_total_rupees") is not None:
+        elif key in {"total_mismatch", "amount_confirmation"} and _confirmed_total(resolution) is not None:
             return checkpoint
         elif key in {"missing_diagnosis", "missing_coverage"} and (
             resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True
         ):
             return checkpoint
-        elif key not in {"candidate_codes", "document_extraction", "total_mismatch", "missing_diagnosis", "missing_coverage"}:
+        elif key not in {"candidate_codes", "document_extraction", "total_mismatch", "amount_confirmation", "missing_diagnosis", "missing_coverage"}:
             return checkpoint
     return None
 
@@ -93,10 +98,10 @@ def _apply_document_reviews(state: CaseState) -> None:
             state.document_confirmations[filename] = sorted(accepted)
         elif key == "document_extraction" and resolution.get("confirmed") is True:
             state.document_reviews.setdefault(filename, {})["human_verified"] = True
-        elif key == "total_mismatch" and resolution.get("confirmed_total_rupees") is not None:
-            state.document_reviews.setdefault(filename, {})["human_confirmed_total_rupees"] = int(
-                resolution["confirmed_total_rupees"]
-            )
+        elif key in {"total_mismatch", "amount_confirmation"}:
+            confirmed_total = _confirmed_total(resolution)
+            if confirmed_total is not None:
+                state.document_reviews.setdefault(filename, {})["human_confirmed_total_rupees"] = confirmed_total
         elif key in {"missing_diagnosis", "missing_coverage"}:
             if resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True:
                 state.document_reviews.setdefault(filename, {})[key + "_acknowledged"] = True
@@ -117,6 +122,10 @@ def _document_validation_checkpoints(state: CaseState) -> None:
     for document in state.documents:
         filename = document.get("source_filename")
         review = state.document_reviews.get(filename, {})
+        amount_conflicts = document.get("ocr_amount_conflicts", [])
+        mismatch_validation = next((validation for validation in document.get("validation", [])
+                                    if validation.get("check") == "line_items_match_stated_total"
+                                    and not validation.get("passed")), None)
         if (document.get("extraction_status") != "extracted" or document.get("review_required")) and not review.get("human_verified"):
             _add_checkpoint(
                 state, "EXTRACTION_VERIFY", "document_extraction",
@@ -126,14 +135,26 @@ def _document_validation_checkpoints(state: CaseState) -> None:
                 filename,
                 {"status": document.get("extraction_status"), "reasons": document.get("review_reasons", [])},
             )
-        for validation in document.get("validation", []):
-            if validation.get("check") == "line_items_match_stated_total" and not validation.get("passed"):
-                if not review.get("human_confirmed_total_rupees"):
-                    _add_checkpoint(
-                        state, "EXTRACTION_VERIFY", "total_mismatch",
-                        "Estimate line items do not match the stated total. Confirm the correct total for {}.".format(filename),
-                        filename, {"validation": validation},
-                    )
+        if mismatch_validation and not review.get("human_confirmed_total_rupees"):
+            _add_checkpoint(
+                state, "EXTRACTION_VERIFY", "total_mismatch",
+                "Estimate line items do not match the OCR-read total. Inspect {} and enter the correct stated total in rupees.".format(filename),
+                filename, {"validation": mismatch_validation, "ocr_amount_conflicts": amount_conflicts},
+            )
+        elif amount_conflicts and not review.get("human_confirmed_total_rupees"):
+            candidates = sorted({
+                candidate.get("value_rupees")
+                for conflict in amount_conflicts
+                for candidate in conflict.get("candidates", [])
+                if isinstance(candidate.get("value_rupees"), int)
+            })
+            _add_checkpoint(
+                state, "EXTRACTION_VERIFY", "amount_confirmation",
+                "OCR readings disagree on the amount for {}. Inspect the original document and enter the confirmed total in rupees. OCR candidates: {}.".format(
+                    filename, ", ".join(str(value) for value in candidates) or "unavailable"
+                ),
+                filename, {"ocr_amount_conflicts": amount_conflicts, "candidate_totals_rupees": candidates},
+            )
 
         if document.get("document_type") == "surgeon_estimate":
             if not document.get("line_items") or document.get("stated_total_rupees", {}).get("value") is None:
@@ -188,16 +209,24 @@ def _document_validation_checkpoints(state: CaseState) -> None:
 
 def _sync_document_claims(state: CaseState) -> None:
     claims_by_id = {claim.get("claim_id"): claim for claim in state.claims}
-    estimate = next((doc for doc in state.documents if doc.get("document_type") == "surgeon_estimate"), None)
-    if estimate:
-        claim = claims_by_id.get("CLM-AARAV-ACL")
-        if claim:
-            filename = estimate.get("source_filename")
+    claim_for_document = {
+        "surgeon_estimate": "CLM-AARAV-ACL",
+        "pt_invoice": "CLM-PRIYA-PT",
+    }
+    for document in state.documents:
+        filename = document.get("source_filename")
+        claim = claims_by_id.get(claim_for_document.get(document.get("document_type")))
+        if not claim:
+            continue
+        if document.get("document_type") == "surgeon_estimate":
             claim["cpts"] = list(state.document_confirmations.get(filename, []))
-            confirmed_total = state.document_reviews.get(filename, {}).get("human_confirmed_total_rupees")
-            if confirmed_total is not None:
-                claim["billed_paise"] = int(confirmed_total) * 100
-                claim["stated_total_paise"] = int(confirmed_total) * 100
+        confirmed_total = state.document_reviews.get(filename, {}).get("human_confirmed_total_rupees")
+        if confirmed_total is not None:
+            amount_paise = int(confirmed_total) * 100
+            claim["billed_paise"] = amount_paise
+            claim["stated_total_paise"] = amount_paise
+            if document.get("document_type") == "pt_invoice":
+                claim["computed_total_paise"] = amount_paise
 
 
 def run_case_workflow(
