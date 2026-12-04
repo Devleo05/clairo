@@ -281,7 +281,12 @@ def run_case_workflow(
 
     # 1. Intake & Extraction
     if state.current_node == "intake":
-        _log(state, "intake", "state_transition", "Parsed user query and initialized Sen dual-coverage claims")
+        _log(
+            state,
+            "intake",
+            "state_transition",
+            "Received case request; claim facts will come from validated documents or the configured fictional demo scenario",
+        )
         if not state.claims:
             if state.documents:
                 state.claims = claims_from_documents(state.documents)

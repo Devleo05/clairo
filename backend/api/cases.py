@@ -17,6 +17,7 @@ from backend.services.document_structuring import structure_document
 from backend.services.extraction import extract_document_text, validate_upload
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
+ROOT = Path(__file__).resolve().parents[2]
 
 _CASES: Dict[str, CaseState] = {}
 
@@ -27,6 +28,19 @@ class CreateCaseRequest(BaseModel):
 
 class ResolveCheckpointRequest(BaseModel):
     resolution: Dict[str, Any]
+
+
+@router.get("/demo/query")
+def get_demo_query():
+    """Return the provided demo request so the dashboard does not duplicate it."""
+    query_path = ROOT / "mock_data" / "inputs" / "user_query.txt"
+    try:
+        query = query_path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Demo query file is unavailable") from exc
+    if not query:
+        raise HTTPException(status_code=500, detail="Demo query file is empty")
+    return {"user_query": query}
 
 
 @router.post("", status_code=201)
