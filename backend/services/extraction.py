@@ -61,8 +61,13 @@ def validate_cpt_code(cpt: str, description: str) -> Dict[str, Any]:
     if not ref:
         return {"cpt": cpt, "valid": False, "reason": "CPT code not in configured reference"}
     desc_lower = description.lower()
-    keywords = [w for w in ref.lower().split() if len(w) > 4]
-    matched = any(k in desc_lower for k in keywords)
+    required_terms = {
+        "29888": (("acl", "anterior cruciate ligament"), ("reconstruction", "repair")),
+        "29881": (("arthroscopy",), ("meniscectomy",)),
+        "97110": (("therapeutic",), ("exercise",)),
+        "97161": (("physical therapy",), ("evaluation",), ("low complexity",)),
+    }
+    matched = all(any(term in desc_lower for term in alternatives) for alternatives in required_terms[cpt])
     return {
         "cpt": cpt,
         "valid": matched,

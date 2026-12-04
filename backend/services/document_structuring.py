@@ -131,14 +131,19 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
                 findings.append(field)
                 diagnoses.append(field.model_copy(deep=True))
 
-    service_lines = []
+    service_dates = []
+    invoice_notes = []
     service_field = _missing()
     candidates: List[CodeCandidate] = []
     if doc_type == "pt_invoice":
         for page in pages:
-            for line in str(page.get("text") or "").splitlines():
+            lines = str(page.get("text") or "").splitlines()
+            for index, line in enumerate(lines):
+                if re.search(r"service dates?", line, re.I):
+                    service_dates.extend(_field(value, page, line) for value in re.findall(r"\d{4}-\d{2}-\d{2}", line))
+                if re.search(r"notes.*simulated handwriting", line, re.I):
+                    invoice_notes.extend(_field(note.strip(), page, note) for note in lines[index + 1:] if note.strip())
                 if re.search(r"Physical Therapy Evaluation and Therapeutic Exercise", _normalize(line), re.I):
-                    service_lines.append(line.strip())
                     service_field = _field(_normalize(line).strip(), page, line.strip())
                     for code, label in (
                         ("97161", "Physical therapy evaluation, low complexity"),
@@ -149,7 +154,6 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
                             code=_field(code, page, line.strip(), EvidenceSource.INFERRED),
                             confirmation_status="candidate",
                         ))
-                    break
         missing_diagnosis = True
     else:
         missing_diagnosis = not diagnoses
@@ -226,6 +230,8 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
         diagnoses=diagnoses,
         findings=findings,
         service_description=service_field,
+        service_dates=service_dates,
+        invoice_notes=invoice_notes,
         line_items=line_items,
         stated_total_rupees=stated_total,
         candidate_codes=candidates,

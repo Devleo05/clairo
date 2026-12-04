@@ -1,0 +1,90 @@
+# DuCO-Agent takeover plan
+
+## Verified baseline · 2026-12-04
+
+- Checkout started clean at `main` `62b568e` (merge PR #31), with zero divergence from local `origin/main`. OCR gating (`2b44c9a`) and realistic synthetic scans (`2816f63`) are already in its ancestry. Old PR descriptions in `REMAINING_WORK.md` are historical. Remote visibility and protection were not rechecked. Keep the repository private.
+- Backend runner on a scratch copy with local Tesseract 5.4 on the process PATH: **45 passed, 0 skipped, 2 failed**. The failures were the estimate OCR candidate assertion (line 146) and estimate checkpoint lookup (line 137). The invoice assertion failed in the supplied baseline and is reproducible against the tracked invoice. The scratch run left tracked fixtures untouched. Without Tesseract exposed to the process, four checks skip.
+- Frontend cost-flow test passed. Supplied baseline records passing startup, health, TypeScript, production build, fixture generation and pip check. The audit used in-process FastAPI requests and real OCR on tracked and scratch-generated fixtures. Full browser acceptance remains open.
+- Fixed fictional Sen oracle: Aarav Insurer2 → Insurer1, ₹4,50,000 billed, ₹3,52,000 primary, ₹68,600 secondary, ₹29,400 estimated OOP. Priya Insurer1 → Insurer2, ₹30,000 billed, OOP undetermined. Household billed ₹4,80,000, household OOP undetermined.
+
+## Requirements traceability
+
+Appendix A and §§5–17, 21–24, 29 govern acceptance. VERIFIED applies to the evidenced scope. PARTIAL means some required behavior exists. BROKEN means an observed or directly evidenced defect. MISSING means absent. BLOCKED means a required input or decision is outstanding. UNVERIFIED means evidence is insufficient.
+
+| Rubric and reference | Requirement | Status and evidence | Work |
+|---|---|---|---|
+| Autonomy 40%, FR-03, 15–16 | Query-driven plan, tool choice, branching state, reflection and changed-strategy retries | **PARTIAL**. `agents/orchestrator.py` has a fixed five-step plan and conditional pauses. OCR actually changes preprocessing. Simulated retries count separate run calls. The intake audit claims query parsing although blank and unrelated queries produced the same case. Policy conflicts still release results. | A, B |
+| FR-17, 25 | Evidence-bound HITL, resume and audit | **PARTIAL**. Upload/review tests pass. Real tracked scans pause with zero calculations. `api/cases.py` accepts arbitrary resolution dictionaries. Reviews are keyed by filename, and uploads do not invalidate completed results. Tool inputs, rule versions and transitions are incompletely logged. | A, B |
+| FR-10 | Both mock APIs supply policy, member, eligibility, coverage, benefits and COB | **PARTIAL**. Routes and standalone tests in `api/mock_insurers.py`. Case workflow loads policy JSON directly and bypasses the mock failure contracts. | B |
+| Multimodal 20%, FR-01–02 | All four actual inputs, validation and classification | **PARTIAL**. Three clinical uploads work via UI/API, classification is filename-based, and TXT extraction exists. `page.tsx` sends a canned query and the case never uses uploaded transcript text. File count, aggregate size and page limits are absent. | A |
+| FR-04, 07 | Crumpled PNG and estimate JPEG, exact INR, notes, dates, discrepancy safety | **BROKEN** test baseline, **PARTIAL** extraction. Real OCR runs and retains contradictory totals. Parser omits invoice dates/notes and does not fully reconcile corrected line items. Simulated handwriting exists in the fixture. | A |
+| FR-05 | MRI PDF findings and scanned-PDF fallback | **VERIFIED** for fixture findings and real fallback execution. Scanned-PDF test only checks a substring for amount accuracy. | A |
+| FR-06, 08–09 | Field provenance, medical findings, code extraction/inference and reference validation | **PARTIAL**. Parser retains source/page/evidence/confidence, extracts estimate CPTs, and leaves PT ICD-10 missing with CPT 97161/97110 candidates when supported by fixture text. `validate_cpt_code` is an isolated keyword check. Provenance is incomplete across workflow and outputs. | A |
+| Accuracy 20%, FR-11 | Config-driven payer order, rationale and conflict handling | **BROKEN** end to end. Evaluator returns a conflict, but a runtime probe still emitted an estimate and two drafts. Calculation and draft roles are hardcoded. Sen happy-path ordering passes. | B |
+| FR-12–14 | INR fees, exclusions, deductible, coinsurance, copay, limits, COB and missing data | **PARTIAL**. Integer-paise Sen oracle passes, Priya remains unknown, and deductible/coinsurance/copay/limit math exists. Explicit primary exclusion still paid ₹3,52,000 in a probe. Secondary coverage is unchecked. Sublimits and unsupported contribution rules are inadequately handled, and only Aarav's invariants gate completion. | B, C |
+| FR-18a | Cross-plan deductible and limit consumption/rollover | **BLOCKED** on fictional policy semantics. No shared claims ledger or period carry-over exists. | C |
+| FR-18, 20 | Per-insurer pre-auth requirements for both CPTs and response-backed status | **PARTIAL**. Mock endpoints exist and standalone submit/poll passes. The case makes no requirement checks and only produces drafts. | B |
+| Usability 20%, FR-19 | Separate insurer-specific clinical PDFs | **PARTIAL**. Two downloadable draft attachments and required-content tests exist. Roles, policy/clinical provenance and required-field completeness need end-to-end checks against §16. | B, D |
+| FR-21–22, 24 | Dashboard, visual cost flow, household totals and final report | **PARTIAL**. Per-claim cost flow and accessible table mapping verified. Complete combined breakdown and consolidated auditable report are absent. Browser accessibility, responsiveness and all output states are **UNVERIFIED**. | D |
+| FR-23 | Playable patient briefing and transcript | **BLOCKED** by OD-16. `api/cases.py` supports an injected provider and the UI has playback controls. Default app returns transcript with audio unavailable. Tests inject mock bytes. | E |
+| FR-26–28, §§7, 23 | Suggested claim submission/streaming and deployment readiness | **PARTIAL**. Standalone claim endpoints and in-process resume exist. Streaming, restart-safe persistence, case-scoped auth, encryption and deletion are absent. Synthetic-only local demo is the assessed scope assumed here. | F |
+
+## Preserve
+
+Keep the current modular FastAPI/Next.js paths, deterministic INR oracle, source-backed clinical findings and CPT candidates, mock contracts, bounded OCR preprocessing, pause/resume, separate draft PDFs, cost flow with table alternative, and transcript fallback. Preserve the explicit no-upload Sen demo, labeling its provenance as scenario facts. Keep fictional policies and missing clinical or policy data visibly distinct from confirmed facts.
+
+## Confirmed defects and release risks
+
+- `test_document_ocr.py` asserts specific wrong OCR readings. The tracked invoice selects ₹30,000 while a sparse pass reads ₹2,30,000. The tracked estimate selects ₹4,50,000, its line items reconcile, and a sparse pass reads ₹24,50,000. `orchestrator.py` therefore emits `amount_confirmation` for the estimate. `test_intake_workflow.py` searches only for `total_mismatch`. The tracked artifacts showed no bypass of the existing pause.
+- Alphabetical discovery runs `test_mock_inputs.py` after the OCR and intake modules, so a run can change the fixtures that the next run reads. Those tests call the generator against `mock_data/inputs`. All three regenerated binaries differed from tracked files in the scratch run. The generator selects host fonts, and the regenerated images returned the correct totals without conflicts in a direct probe. Re-running can change which OCR assertions fail. FastAPI TestClient imports `httpx`, which is installed locally but undeclared.
+- A human-entered estimate total can bypass line-item mismatch without reconciling the rows used in letters. Blocked calculations remain on state and the audio endpoint checks calculation count rather than release status. Replacing a file can leave stale review or output state. Treat these as output-gating regressions.
+- `DEMO.md`, `implementation-status.md` and `remaining-gaps.md` contain older OCR/setup claims. Local ignored `start-local.sh` uses POSIX venv paths and opens the UI on 127.0.0.1 while the API allowlist permits localhost only. Demo verification must use the actual origin. `.env.example` advertises LLM/database settings without corresponding default runtime wiring.
+
+## Decisions and blockers
+
+- Resolve OD-1–5 and OD-18 before C. Specify per-policy calculation order, supported contribution methods, conflict escalation, rounding metadata, cashless/reimbursement treatment, ledger key, same- and cross-period carry-over, and claim ordering. Preserve the current oracle unless the reviewed fictional rules change it. Use a separate fully specified synthetic two-claim case to verify rollover while Priya remains undetermined.
+- Resolve OD-9 with a small approved code-reference table and tested description matches. Preserve the surgery-only letter scope pending OD-10. Priya's ICD-10 and confirmed PT coverage are genuinely unavailable.
+- Resolve OD-16 with an approved runtime, voice and language. A local provider is a candidate for the synthetic demo. Retain transcript fallback until real playback is verified.
+- Confirm packaging and review base before the first PR. Append the approved milestones below to `sequence.md` before implementation. Keep `REMAINING_WORK.md` local. Confirm separate deployment scope before auth, durable storage, retention or production logging work (OD-12–14). Existing implementation choices already establish a single mock app, ReportLab, an unknown PT outcome, custom cost flow and `backend/services` (OD-6–8, 11, 17).
+
+## Prioritized backlog, PR order and acceptance gates
+
+Each row is one sequential prompt and PR. Branch from updated `main` after the prior milestone has been reviewed, approved and merged. Target `main` through a feature PR. Fix gate failures on the same branch, use semantic commits, and leave merge and submission for explicit human approval. The approved sequential cadence supersedes the old default stacking instructions.
+
+| Task | Priority and proposed branch | Acceptance tests |
+|---|---|---|
+| A · Intake, OCR and review | P0 · `feature/audited-intake` | Declare the test dependency. Generate fixtures in temp directories and run the backend gate twice with identical results and clean fixture status. On real tracked images assert exact confirmed totals and estimate CPT amounts. On scanned PDF assert an exact structured total. Use injected OCR disagreement for deterministic conflict and incorrect-sum tests, including pause, typed correction and resume. Reject invalid resolutions, stale evidence, incomplete line items, invalid/oversized/extra uploads and inconsistent patient identity. Verify invoice notes/dates or visible uncertainty, code-reference mismatch and missing ICD-10. Ingest the actual transcript, derive intents and plan, demonstrate a changed request and ensure transcript instructions cannot override validated financial facts. |
+| B · Insurer orchestration and release gates | P0 · `feature/insurer-workflow-integration` | Invoke both insurers through a typed client with auditable tool calls and bounded recovery. Exercise success, timeout, unavailable, inactive member, exclusion and conflicting rules through the case API. Calculation and drafts follow resolved payer order. Verify both CPT requirements for both insurers, separate mock submission/poll and response-backed pending/approved/rejected/clarification paths. Block all report/audio/letter paths on unsafe state and stale results. Demonstrate at least five distinct transitions with reflected validation outcomes. |
+| C · COB correctness and rollover | P0 · `feature/cob-rollover` | Apply approved rules in paise to both payers. Verify per-line eligibility, exclusions, unknown benefits, deductibles, coinsurance, copay, sublimits, caps and rounding. Validate both claim results, no negative or excess payment, accurate breakdown and reconciliation. Test same-period depletion, period boundaries, retry/idempotency and unresolved claims without ledger consumption. Run unchanged or explicitly revised Sen oracle. |
+| D · Report and workflow usability | P1 · `feature/case-report-and-demo` | Browser-test four-file intake, review, run and downloads against the API. Verify combined billed ₹4,80,000, unknown household OOP, status labels, INR totals and accessible cost-flow table. Produce a consolidated §17.5 report. Inspect both PDFs against §16. Test supported browsers/viewports and keyboard operation, and enforce §17.5a iconography. |
+| E · Spoken briefing | P1 · `feature/tts-output` | Verify actual synthesized audio decodes and plays in browser. Verify transcript reflects payer order, contributions, missing data, pre-auth status and next actions. Exercise provider timeout/error and transcript-only fallback. |
+| F · Submission and optional deployment scope | P2 · final gate on the last applicable PR | Reconcile existing docs with observed results and run a fresh synthetic demo. Verify logs for synthetic-data/privacy controls and record demo limitations. Defer optional streaming and case claim-submission UI. If non-local deployment is approved, scope auth, TLS, persistence, retention and observability as a separate follow-on milestone. |
+
+## Final integration and submission checklist
+
+- [ ] Run `backend/venv/Scripts/python.exe backend/run_checks.py` twice with real OCR, zero failed/skipped checks and no changed tracked fixtures. Verify declared dependencies with `pip check`.
+- [ ] Run frontend TypeScript, cost-flow tests and production build. Verify actual startup origin, health and API connectivity.
+- [ ] Rehearse baseline Sen, four-file OCR, wrong total, bad input, policy conflict, timeout and pre-auth rejection. Confirm safe state, audit events and no premature outputs.
+- [ ] Download and inspect both PDFs and consolidated report, and play the real briefing alongside its transcript. Verify evidence, status, missing fields, labels and INR arithmetic.
+- [ ] Update README, DEMO, status/gaps and resolved decisions. Record verification commands, remaining limitations, and feature-branch PR links in the private repository. Confirm clean handoff and no direct writes to `main`.
+
+## Progress tracker
+
+| Scope | State |
+|---|---|
+| Takeover audit | Complete. Review pending. |
+| A | Implemented on `feature/audited-intake`. Candidate verification recorded below. |
+| B | Awaiting review and merge of A. |
+| C | Blocked on fictional policy semantics. |
+| D | Pending A–C. |
+| E | Blocked on OD-16 and prerequisite integration. |
+| F | Pending integration gates. |
+
+### Milestone A candidate
+
+- Generator tests use temporary outputs; real OCR tests read tracked fixtures. `httpx` is declared. Image tests verify exact totals and CPT amounts. The scanned-PDF test checks exact independent OCR evidence and a review state when its selected reading disagrees.
+- Case uploads now enforce file count, aggregate size, PDF page limits, and UTF-8 transcripts. Document changes reset the run, reviews and results. The actual transcript yields supported intents and controls whether drafts are requested. Claim amounts still come from clinical evidence or the explicit Sen demo.
+- An estimate correction must reconcile with extracted line items, and conflicting line-item readings, mismatched patients and mismatched code descriptions require replacement evidence. Submitted review payloads are checked against the current checkpoint.
+- Accepted audit assumptions for this candidate: the built-in Sen demo retains its current plan when no transcript file is uploaded. Invoice notes and service dates use fixture-oriented extraction. Unavailable or irreconcilable clinical evidence must be replaced. Browser acceptance remains scheduled for D, and insurer and calculation defects remain scheduled for B/C.
+
+- Milestone A gate on 2026-12-04: two consecutive backend runs with real Tesseract each passed 49 checks, with zero skips or failures. Tracked fixture binaries remained unchanged and pip check passed. The candidate contains backend and test changes only.

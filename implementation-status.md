@@ -128,3 +128,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 2. Mark VERIFIED only with evidence (command output, passing test run). Otherwise UNVERIFIED.
 3. Record new problems in §7 and resolved decisions in §4 (and in `context-part-05.md` §27).
 4. Commit this file with the code it describes: `docs: update implementation status`.
+
+## Milestone A candidate · 2026-12-04
+
+The sequential intake milestone is implemented on `feature/audited-intake`. Two consecutive backend runs each passed 49 checks with real Tesseract, zero skipped, and unchanged tracked fixture binaries. Pip check passed. See [PLAN.md](PLAN.md) for observed OCR behavior, review validation, transcript routing, and remaining acceptance gates. Milestone B awaits human review and merge of A.

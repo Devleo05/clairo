@@ -10,7 +10,8 @@ import uuid
 from backend.models.state import AuditEvent, CaseState, HumanCheckpoint, PlanStep, ValidationResult
 from backend.services.calculation import calculate_claim
 from backend.services.cob import evaluate_cob_rules
-from backend.services.intake import claims_from_documents
+from backend.services.extraction import validate_cpt_code
+from backend.services.intake import claims_from_documents, parse_query_intents
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICIES_DIR = ROOT / "mock_data" / "policies"
@@ -31,6 +32,31 @@ def _confirmed_total(resolution: Dict[str, Any]) -> Optional[int]:
     return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
 
+def valid_document_resolution(state: CaseState, checkpoint: HumanCheckpoint, resolution: dict) -> bool:
+    evidence = checkpoint.evidence[0] if checkpoint.evidence else {}
+    key = evidence.get("key")
+    if key in {"missing_document", "identity_mismatch", "code_description_mismatch", "line_amount_conflict"}:
+        return False
+    if key == "candidate_codes":
+        codes = resolution.get("confirmed_codes")
+        return isinstance(codes, list) and sorted(evidence["candidate_codes"]) == sorted(
+            code for code in codes if isinstance(code, str)
+        ) and all(isinstance(code, str) for code in codes)
+    if key in {"amount_confirmation", "total_mismatch"}:
+        total = _confirmed_total(resolution)
+        if total is None:
+            return False
+        document = next((doc for doc in state.documents
+                         if doc.get("source_filename") == evidence.get("source_filename")), {})
+        if document.get("document_type") == "surgeon_estimate":
+            amounts = [item["amount_rupees"]["value"] for item in document.get("line_items", [])]
+            return bool(amounts) and all(amount is not None and amount > 0 for amount in amounts) and sum(amounts) == total
+        return bool(document)
+    if key in {"missing_coverage", "missing_diagnosis"}:
+        return resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True
+    return resolution.get("confirmed") is True
+
+
 def _resolved_for(state: CaseState, key: str, filename: Optional[str] = None) -> Optional[HumanCheckpoint]:
     for checkpoint in state.human_checkpoints:
         if checkpoint.status != "resolved":
@@ -38,21 +64,7 @@ def _resolved_for(state: CaseState, key: str, filename: Optional[str] = None) ->
         evidence = checkpoint.evidence[0] if checkpoint.evidence else {}
         if evidence.get("key") != key or (filename is not None and evidence.get("source_filename") != filename):
             continue
-        resolution = checkpoint.resolution
-        if key == "candidate_codes":
-            expected = set(evidence.get("candidate_codes", []))
-            accepted = set(resolution.get("confirmed_codes", []))
-            if expected and expected.issubset(accepted):
-                return checkpoint
-        elif key == "document_extraction" and resolution.get("confirmed") is True:
-            return checkpoint
-        elif key in {"total_mismatch", "amount_confirmation"} and _confirmed_total(resolution) is not None:
-            return checkpoint
-        elif key in {"missing_diagnosis", "missing_coverage"} and (
-            resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True
-        ):
-            return checkpoint
-        elif key not in {"candidate_codes", "document_extraction", "total_mismatch", "amount_confirmation", "missing_diagnosis", "missing_coverage"}:
+        if valid_document_resolution(state, checkpoint, checkpoint.resolution):
             return checkpoint
     return None
 
@@ -81,7 +93,7 @@ def _add_checkpoint(
 def _apply_document_reviews(state: CaseState) -> None:
     """Apply only explicit human acknowledgements; keep original evidence intact."""
     for checkpoint in state.human_checkpoints:
-        if checkpoint.status != "resolved" or not checkpoint.evidence:
+        if checkpoint.status != "resolved" or not checkpoint.evidence or not valid_document_resolution(state, checkpoint, checkpoint.resolution):
             continue
         evidence = checkpoint.evidence[0]
         key = evidence.get("key")
@@ -120,6 +132,8 @@ def _document_validation_checkpoints(state: CaseState) -> None:
             )
 
     for document in state.documents:
+        if document.get("document_type") == "user_query":
+            continue
         filename = document.get("source_filename")
         review = state.document_reviews.get(filename, {})
         amount_conflicts = document.get("ocr_amount_conflicts", [])
@@ -135,6 +149,11 @@ def _document_validation_checkpoints(state: CaseState) -> None:
                 filename,
                 {"status": document.get("extraction_status"), "reasons": document.get("review_reasons", [])},
             )
+        line_conflicts = [conflict for conflict in amount_conflicts if conflict["label"] == "estimated charge"]
+        if line_conflicts:
+            _add_checkpoint(state, "EXTRACTION_VERIFY", "line_amount_conflict",
+                            "Replace the estimate with one whose line charges can be verified.",
+                            filename, {"ocr_amount_conflicts": line_conflicts})
         if mismatch_validation and not review.get("human_confirmed_total_rupees"):
             _add_checkpoint(
                 state, "EXTRACTION_VERIFY", "total_mismatch",
@@ -156,7 +175,21 @@ def _document_validation_checkpoints(state: CaseState) -> None:
                 filename, {"ocr_amount_conflicts": amount_conflicts, "candidate_totals_rupees": candidates},
             )
 
+        patient = document.get("patient_name", {}).get("value")
+        expected_patient = "Priya Sen" if document["document_type"] == "pt_invoice" else "Aarav Sen"
+        if not patient or patient.casefold() != expected_patient.casefold():
+            _add_checkpoint(state, "EXTRACTION_VERIFY", "identity_mismatch",
+                            "Replace the document with one showing the expected patient.",
+                            filename, {"expected_patient": expected_patient})
+
         if document.get("document_type") == "surgeon_estimate":
+            for item in document.get("line_items", []):
+                code = item["cpt_code"]["value"]
+                description = item["description"]["value"]
+                if not validate_cpt_code(code, description)["valid"]:
+                    _add_checkpoint(state, "EXTRACTION_VERIFY", "code_description_mismatch",
+                                    "Replace the estimate with a verifiable code and description.",
+                                    filename, {"code": code, "description": description})
             if not document.get("line_items") or document.get("stated_total_rupees", {}).get("value") is None:
                 _add_checkpoint(
                     state, "EXTRACTION_VERIFY", "document_extraction",
@@ -235,21 +268,24 @@ def run_case_workflow(
     simulate_total_mismatch: bool = False,
 ) -> CaseState:
     """Execute the conditional multi-agent graph until completion or HITL checkpoint."""
+    clinical_documents = [doc for doc in state.documents if doc.get("document_type") != "user_query"]
+    transcript = next((doc["transcript"] for doc in state.documents if doc.get("document_type") == "user_query"), None)
     if not state.plan:
+        state.query_intents = parse_query_intents(transcript if transcript is not None else state.user_query)
         state.plan = [
             PlanStep(step="intake", status="pending"),
             PlanStep(step="extraction_validation", status="pending"),
             PlanStep(step="cob_decision", status="pending"),
             PlanStep(step="calculation", status="pending"),
-            PlanStep(step="preauth_drafts", status="pending"),
+            PlanStep(step="preauth_drafts", status="pending" if transcript is None or "preauth" in state.query_intents else "skipped"),
         ]
 
     # 1. Intake & Extraction
     if state.current_node == "intake":
-        _log(state, "intake", "state_transition", "Parsed user query and initialized Sen dual-coverage claims")
+        _log(state, "intake", "state_transition", f"Intake identified request intents: {state.query_intents or 'none'}")
         if not state.claims:
-            if state.documents:
-                state.claims = claims_from_documents(state.documents)
+            if clinical_documents:
+                state.claims = claims_from_documents(clinical_documents)
                 _log(state, "intake", "decision", "Created claims only from uploaded structured document records")
             else:
                 state.claims = [
@@ -282,7 +318,7 @@ def run_case_workflow(
 
     # 2. Extraction Validation (bounded retry + HITL)
     if state.current_node == "extraction_validation":
-        if state.documents:
+        if clinical_documents:
             _document_validation_checkpoints(state)
             _sync_document_claims(state)
             if any(checkpoint.status == "open" for checkpoint in state.human_checkpoints):
@@ -357,7 +393,7 @@ def run_case_workflow(
     if state.current_node == "calculation":
         aarav_claim = next((claim for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), {})
         priya_claim = next((claim for claim in state.claims if claim.get("claim_id") == "CLM-PRIYA-PT"), {})
-        if state.documents:
+        if clinical_documents:
             aarav_amount = aarav_claim.get("billed_paise")
             aarav_cpts = aarav_claim.get("cpts", [])
             if aarav_amount is None or not aarav_cpts or not aarav_claim.get("diagnoses"):
@@ -415,6 +451,10 @@ def run_case_workflow(
         state.current_node = "preauth_drafts"
 
     # 5. Pre-Auth Letter Drafts (never claims approval)
+    if state.current_node == "preauth_drafts" and state.plan[4].status == "skipped":
+        state.current_node = "done"
+        state.status = "completed"
+        return state
     if state.current_node == "preauth_drafts":
         aarav_billed = next((claim.get("billed_paise") for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), 45000000)
         missing_amount = aarav_billed is None

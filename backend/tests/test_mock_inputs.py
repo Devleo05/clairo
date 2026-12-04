@@ -1,6 +1,8 @@
 """Tests for the synthetic multimodal assignment fixtures."""
 
 import re
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unicodedata
 
 import fitz
@@ -20,8 +22,12 @@ def _normalized_pdf_text(document) -> str:
 
 
 def test_generated_files_have_expected_formats_and_are_readable():
-    generate_inputs.main()
-    inputs = generate_inputs.INPUTS
+    with TemporaryDirectory() as directory:
+        _verify_generated_documents(Path(directory))
+
+
+def _verify_generated_documents(inputs: Path):
+    generate_inputs.generate_documents(inputs)
 
     invoice = (inputs / "priya_pt_invoice.png").read_bytes()
     report = (inputs / "aarav_mri_report.pdf").read_bytes()
@@ -48,7 +54,7 @@ def test_generated_files_have_expected_formats_and_are_readable():
         assert len(document) == 1
         assert document[0].get_text().strip()
 
-    generate_inputs.main()
+    generate_inputs.generate_documents(inputs)
     assert {
         name: (inputs / name).read_bytes()
         for name in first_generation
@@ -56,7 +62,6 @@ def test_generated_files_have_expected_formats_and_are_readable():
 
 
 def test_pt_invoice_facts_are_present_and_codes_remain_missing():
-    generate_inputs.generate_invoice()
     text = "\n".join(line for _, line in generate_inputs.INVOICE_LINES)
     text += "\n" + "\n".join(generate_inputs.INVOICE_NOTES)
 
@@ -72,9 +77,10 @@ def test_pt_invoice_facts_are_present_and_codes_remain_missing():
 
 
 def test_mri_pdf_contains_the_assignment_findings():
-    path = generate_inputs.generate_mri_report()
-    with fitz.open(path) as document:
-        text = _normalized_pdf_text(document)
+    with TemporaryDirectory() as directory:
+        path = generate_inputs.generate_mri_report(Path(directory))
+        with fitz.open(path) as document:
+            text = _normalized_pdf_text(document)
 
     assert "SYNTHETIC DEMO DOCUMENT" in text
     assert "Patient: Aarav Sen" in text
@@ -84,7 +90,6 @@ def test_mri_pdf_contains_the_assignment_findings():
 
 
 def test_estimate_lines_match_codes_and_total():
-    generate_inputs.generate_estimate()
     text = "\n".join(line for _, line in generate_inputs.ESTIMATE_LINES)
     amounts = re.findall(r"(?:Estimated charge|ESTIMATED TOTAL):\s*(₹[0-9,]+)", text)
 
