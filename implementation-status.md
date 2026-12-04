@@ -48,7 +48,7 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 4 | Medical understanding + code validation | `feature/structured-extraction` | VERIFIED (PR #17 open) | Typed document records with per-field source/page/confidence/evidence; MRI findings; Aarav estimate line items/total validation; Priya missing ICD-10 and inferred CPT candidates; 6 focused structuring checks | OCR confidence from live Tesseract unavailable in this environment; generic clinical/code extraction remains open |
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
-| 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR pending) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
+| 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR #19 open) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
 | 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
 | 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
 | 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 39 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed on current feature branch (2026-12-04) | — |
@@ -78,7 +78,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` (`d7463e5`) | Yes | #16 open (stacked on #15) | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
 | 2026-12-04 | `feature/structured-extraction` | `feat: structure extracted document fields` (`6ca048c`) | Yes | #17 open (stacked on #16) | Typed provenance records and deterministic fixture parser; full runner 33 passed, 1 skipped, 0 failed |
 | 2026-12-04 | `feature/intake-workflow` | `feat: connect document intake to case workflow` (`85bb220`) | Yes | #18 open (stacked on #17) | Upload API, source-derived claims, HITL resume; full runner 38 passed, 1 skipped, 0 failed; frontend type check passed |
-| 2026-12-04 | `feature/preauth-pdfs` | `feat: render pre-authorization draft PDFs` | Not yet | Pending | Separate insurer PDFs; backend runner 39 passed, 1 skipped, 0 failed; frontend type check and PDF visual inspection passed |
+| 2026-12-04 | `feature/preauth-pdfs` | `feat: render pre-authorization draft PDFs` (`5b1d4b4`) | Yes | #19 open (stacked on #18) | Separate insurer PDFs; backend runner 39 passed, 1 skipped, 0 failed; frontend type check and PDF visual inspection passed |
 
 ## 6. Test status
 
