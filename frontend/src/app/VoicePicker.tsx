@@ -11,7 +11,16 @@ const CHOICES = [
 ] as const;
 
 interface Catalog {
-  voices: { id: string; available: boolean }[];
+  voices: { id: string; available: boolean; kind: string; gender: string }[];
+}
+
+function choicesFor(catalog: Catalog | null) {
+  const offline = catalog?.voices.filter(voice => voice.available && voice.kind === "offline") ?? [];
+  return CHOICES.map((choice, index) => ({
+    ...choice,
+    id: (offline.find(voice => voice.id === choice.id)
+      ?? offline.find(voice => voice.gender === (index === 0 ? "Male" : "Female")))?.id,
+  }));
 }
 
 export interface VoicePickerHandle {
@@ -59,11 +68,12 @@ export default function VoicePicker({ ref, apiBase, value, onChange, onPreview, 
         if (controller.signal.aborted) return;
         let remembered: string | null = null;
         try { remembered = localStorage.getItem(STORE_KEY); } catch { /* Use the current default. */ }
-        onChange(CHOICES.find(choice => choice.id === remembered)?.id ?? CHOICES[0].id);
+        const available = choicesFor(result).filter(choice => choice.id);
+        onChange(available.find(choice => choice.id === remembered)?.id ?? available[0]?.id ?? "");
         setCatalog(result);
       } catch {
         if (!controller.signal.aborted) {
-          onChange(CHOICES[0].id);
+          onChange("");
           setMessage("The voice list is unavailable. Reload to try again.");
         }
       }
@@ -116,11 +126,11 @@ export default function VoicePicker({ ref, apiBase, value, onChange, onPreview, 
     <div className="voice-picker">
       <div className="voice-picker-row">
         <div className="actions" role="group" aria-label="Briefing voice">
-          {CHOICES.map(choice => (
-            <button key={choice.id} type="button" className={`button player-button${value === choice.id ? " primary" : ""}`}
+          {choicesFor(catalog).map(choice => (
+            <button key={choice.icon} type="button" className={`button player-button${value === choice.id ? " primary" : ""}`}
               aria-label={choice.label} title={choice.label} aria-pressed={value === choice.id}
-              disabled={disabled || !catalog?.voices.some(voice => voice.id === choice.id && voice.available)}
-              onClick={() => { if (value !== choice.id) change(choice.id); }}>
+              disabled={disabled || !choice.id}
+              onClick={() => { if (choice.id && value !== choice.id) change(choice.id); }}>
               <Icon name={choice.icon} />
             </button>
           ))}

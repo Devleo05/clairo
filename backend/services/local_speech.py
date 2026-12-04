@@ -2,9 +2,9 @@
 from array import array
 import base64
 from dataclasses import dataclass
-from functools import lru_cache
 from io import BytesIO
 import json
+from pathlib import Path
 import re
 import shutil
 import subprocess
@@ -73,6 +73,9 @@ try {
 }
 """
 _ENCODED_SCRIPT = base64.b64encode(_SCRIPT.encode("utf-16-le")).decode("ascii")
+_RUNTIME_SCRIPT = base64.b64encode(
+    Path(__file__).with_name("windows_runtime_speech.ps1").read_text(encoding="utf-8-sig").encode("utf-16-le")
+).decode("ascii")
 _SMALL = (
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
     "fifteen sixteen seventeen eighteen nineteen"
@@ -114,31 +117,60 @@ def speech_sections(transcript: str) -> str:
     )
 
 
-def _speech_executables():
+def _speech_engines():
     if sys.platform == "win32":
+        if executable := shutil.which("powershell.exe"):
+            yield executable, _RUNTIME_SCRIPT
         for name in ("pwsh.exe", "powershell.exe"):
             if executable := shutil.which(name):
-                yield executable
+                yield executable, _ENCODED_SCRIPT
 
 
-def _invoke(executable: str, request: dict, timeout: int) -> subprocess.CompletedProcess:
+def _invoke(executable: str, script: str, request: dict, timeout: int) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", _ENCODED_SCRIPT],
+        [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", script],
         input=json.dumps(request, ensure_ascii=False).encode("utf-8"), capture_output=True,
         timeout=timeout, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
     )
 
 
-@lru_cache(maxsize=1)
 def installed_windows_voices() -> tuple[dict, ...]:
     """Discover enabled voices through the same engines used to synthesize audio."""
-    for executable in _speech_executables():
+    catalog = {}
+    for executable, script in _speech_engines():
         try:
-            if voices := json.loads(_invoke(executable, {"mode": "list"}, 5).stdout):
-                return tuple(voices)
+            for voice in json.loads(_invoke(executable, script, {"mode": "list"}, 5).stdout):
+                catalog.setdefault(voice["id"], voice)
         except (OSError, subprocess.SubprocessError, ValueError):
             continue
-    return ()
+    return tuple(catalog.values())
+
+
+def _join_runtime_clips(data: bytes, sentences: list[str]) -> tuple[bytes, tuple]:
+    output = BytesIO()
+    cues = []
+    with BytesIO(data) as clips, wave.open(output, "wb") as wav:
+        for sentence in sentences:
+            length = clips.read(4)
+            if len(length) != 4:
+                raise ValueError("Missing speech segment")
+            size = int.from_bytes(length, "little")
+            with wave.open(BytesIO(clips.read(size)), "rb") as clip:
+                fmt = (clip.getnchannels(), clip.getsampwidth(), clip.getframerate())
+                if not cues:
+                    wav.setnchannels(fmt[0])
+                    wav.setsampwidth(fmt[1])
+                    wav.setframerate(fmt[2])
+                elif fmt != (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()):
+                    raise ValueError("Speech segment format changed")
+                pcm = clip.readframes(clip.getnframes())
+                if not pcm or len(pcm) != clip.getnframes() * fmt[0] * fmt[1]:
+                    raise ValueError("Incomplete speech segment")
+                cues.append((wav.tell() / wav.getframerate(), sentence))
+                wav.writeframesraw(pcm)
+        if clips.read(1):
+            raise ValueError("Unexpected extra speech data")
+    return output.getvalue(), tuple(cues)
 
 
 @dataclass(frozen=True)
@@ -148,14 +180,14 @@ class WindowsSpeechProvider:
     voice_id: str | None = None
 
     def synthesize(self, transcript: str) -> SynthesizedAudio:
-        for executable in _speech_executables():
+        for executable, script in _speech_engines():
             try:
-                return self._synthesize(executable, transcript)
+                return self._synthesize(executable, script, transcript)
             except (OSError, subprocess.SubprocessError, ValueError, wave.Error, EOFError):
                 continue
         raise SpeechUnavailable("The selected Windows voice is unavailable. Choose another offline voice.")
 
-    def _synthesize(self, executable: str, transcript: str) -> SynthesizedAudio:
+    def _synthesize(self, executable: str, script: str, transcript: str) -> SynthesizedAudio:
         sentences = re.split(r"(?<=[.!?])\s+", transcript.strip())
         topics = set(speech_sections(transcript).splitlines()[1:])
         segments = []
@@ -163,10 +195,13 @@ class WindowsSpeechProvider:
             spoken = spoken_text(sentence)
             topic_break = index > 0 and any(topic.startswith(spoken) for topic in topics)
             segments.append({"spoken": spoken, "topic_break": topic_break})
-        result = _invoke(executable, {"mode": "speak", "voice_id": self.voice_id, "segments": segments}, 20)
+        result = _invoke(executable, script, {"mode": "speak", "voice_id": self.voice_id, "segments": segments}, 20)
         data = result.stdout
         if len(data) > 8 * 1024 * 1024:
             raise ValueError("Speech output exceeds the demo size limit")
+        cues = ()
+        if script == _RUNTIME_SCRIPT:
+            data, cues = _join_runtime_clips(data, sentences)
         with wave.open(BytesIO(data), "rb") as pcm:
             if pcm.getsampwidth() != 2 or pcm.getnframes() < pcm.getframerate() // 2:
                 raise ValueError("Speech did not return a playable PCM clip")
@@ -178,6 +213,10 @@ class WindowsSpeechProvider:
         if marker is None:
             raise ValueError("Windows Speech did not report the selected voice")
         selected = json.loads(base64.b64decode(marker[1]))
+        if self.voice_id is not None and selected["id"] != self.voice_id:
+            raise ValueError("Unexpected voice substitution")
+        if cues:
+            return SynthesizedAudio(data, "audio/wav", "wav", "Windows Speech", selected["name"], selected["id"], cues)
         times = {cue["index"]: cue["start"] for cue in selected.get("cues", [])}
         bookmark_end = times.get("end", 0)
         if not bookmark_end:
