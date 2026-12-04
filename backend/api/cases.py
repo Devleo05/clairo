@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
+import base64
 from typing import Any, Dict, Optional
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
 from backend.agents.orchestrator import run_case_workflow
 from backend.models.state import AuditEvent, CaseState
-from backend.services.outputs import build_audio_briefing_transcript, build_preauth_letter_pdf, build_preauth_letter_text
+from backend.services.outputs import build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
 from backend.services.document_structuring import structure_document
 from backend.services.extraction import extract_document_text, validate_upload
 
@@ -181,11 +182,19 @@ def download_preauth_letter_pdf(case_id: str, insurer: str):
 
 
 @router.get("/{case_id}/audio")
-def get_audio_briefing(case_id: str):
+def get_audio_briefing(case_id: str, request: Request):
     if case_id not in _CASES:
         raise HTTPException(status_code=404, detail="Case not found")
     state = _CASES[case_id]
     if len(state.calculations) < 2:
         raise HTTPException(status_code=400, detail="Calculations not yet available")
-    transcript = build_audio_briefing_transcript(state.calculations[0], state.calculations[1])
-    return {"transcript": transcript, "audio_available": False}
+    provider = getattr(request.app.state, "tts_provider", None)
+    result = build_audio_briefing_response(
+        state.calculations[0], state.calculations[1], provider=provider
+    )
+    audio_data = result.pop("audio_data")
+    if audio_data is not None:
+        result["audio_data"] = base64.b64encode(audio_data).decode("ascii")
+    else:
+        result["audio_data"] = None
+    return result

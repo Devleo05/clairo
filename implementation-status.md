@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** Prompt 7 cost-flow dashboard
+> **Last updated:** 2026-12-04 · **Updated by:** Prompt 8 audio briefing
 
 ## 1. Status legend
 
@@ -21,7 +21,7 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `feature/cost-flow` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `feature/audio-briefing` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
 | `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `4c21c1b (origin/main, origin/HEAD) Merge pull request #14 from Devleo05/chore/test-runner` (2026-12-04) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
@@ -50,7 +50,7 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
 | 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR #19 open) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
 | 8 | Frontend dashboard + cost flow | `feature/cost-flow` | VERIFIED (PR #20 open) | Responsive billed → primary → secondary → patient flow for both claims; estimated, pending, confirmed, and cannot-determine states; accessible table alternative; pure mapping test; backend values displayed without recalculation | Browser visual review remains open |
-| 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
+| 9 | Audio briefing | `feature/audio-briefing` | VERIFIED (PR pending) | Transcript grounded in calculated values; injectable TTS provider protocol; transcript-only fallback; mock audio payload/API metadata tests | OD-16 stays open; no external TTS provider/voice/language selected |
 | 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 39 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed on current feature branch (2026-12-04) | — |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
@@ -62,7 +62,9 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | OD-3 | Conflict precedence rule vs. always ask human | OPEN | — |
 | OD-4 | Money representation + rounding mode | OPEN | — |
 | OD-5 | Cashless vs. reimbursement modeling | OPEN | — |
-| OD-6…OD-18 | See `context-part-05.md` §27.3 (OD-18: claim order and deductible rollover) | OPEN | — |
+| OD-6…OD-15 | See `context-part-05.md` §27.3 | OPEN | — |
+| OD-16 | TTS provider, voice, and language | OPEN | No approved provider/configuration exists; transcript-only default recorded (2026-12-04) |
+| OD-17…OD-18 | See `context-part-05.md` §27.3 (OD-18: claim order and deductible rollover) | OPEN | — |
 
 ## 5. Commit and PR log
 
@@ -80,6 +82,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/intake-workflow` | `feat: connect document intake to case workflow` (`85bb220`) | Yes | #18 open (stacked on #17) | Upload API, source-derived claims, HITL resume; full runner 38 passed, 1 skipped, 0 failed; frontend type check passed |
 | 2026-12-04 | `feature/preauth-pdfs` | `feat: render pre-authorization draft PDFs` (`5b1d4b4`) | Yes | #19 open (stacked on #18) | Separate insurer PDFs; backend runner 39 passed, 1 skipped, 0 failed; frontend type check and PDF visual inspection passed |
 | 2026-12-04 | `feature/cost-flow` | `feat: add accessible cost flow dashboard` (`78c1bb3`) | Yes | #20 open (stacked on #19) | Mapping test and TypeScript check passed; backend runner 39 passed, 1 skipped, 0 failed |
+| 2026-12-04 | `feature/audio-briefing` | `feat: add transcript-first TTS provider interface` | Not yet | Pending | Full backend runner 42 passed, 1 skipped, 0 failed; frontend TypeScript check passed; OD-16 remains open |
 
 ## 6. Test status
 
@@ -94,7 +97,8 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Cost flow mapping | `frontend/tests/test-cost-flow.cjs` | 2026-12-04 | PASS (`npm run test:cost-flow`; preserves API amounts and unknown states) |
 | Agent routing | `test_orchestrator.py`, `test_e2e_integration.py` | 2026-12-04 | PASS |
 | Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS (separate insurer PDFs, text contents, MIME and download headers) |
-| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (39 passed, 1 skipped, 0 failed) |
+| Audio transcript/TTS contract | `test_outputs.py` | 2026-12-04 | PASS (calculation consistency, transcript-only fallback, injected WAV payload/MIME/base64 metadata) |
+| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (42 passed, 1 skipped, 0 failed) |
 | Synthetic input documents | `test_mock_inputs.py` | 2026-12-04 | PASS (4 checks) |
 | Frontend type check | `frontend/src/app/` | 2026-12-04 | PASS (`npx tsc --noEmit`) |
 
