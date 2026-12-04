@@ -74,8 +74,8 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 |---|---|
 | Takeover audit | Complete. Review pending. |
 | A | Reviewed and merged in PR #32. |
-| B | Implemented on `feature/insurer-workflow-main`. Review and merge pending. |
-| C | Blocked on fictional policy semantics. |
+| B | Reviewed and merged in PR #33. |
+| C | Approved fictional policy decisions implemented on `feature/cob-rollover`. Review and merge pending. |
 | D | Pending A–C. |
 | E | Blocked on OD-16 and prerequisite integration. |
 | F | Pending integration gates. |
@@ -99,3 +99,28 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 - Milestone B gate on 2026-12-04: 55 backend checks passed with real OCR, zero skipped or failed. This preserves the 49 prior checks and adds six case API regressions. Pip check passed and tracked fixtures were unchanged.
 
 - The original remote branch name is occupied by historical commit `7abb304` from the previous stacked workflow. The reviewed candidate uses a distinct branch from merged main, preserving the older remote branch.
+
+### Milestone C · approved fictional policy decisions
+
+Baseline is merged PR #33 at `e47f27f`. Existing fictional policy fields establish the following scope for OD-1–5: exclusions → sublimits → deductible → insurer coinsurance → copay → remaining policy limit, integer paise and basis points with half-up rounding, and secondary contribution capped at its own benefit and the remaining eligible balance. Preserve OD-3's fail-closed handling of conflicting or incomplete payer order. The calculation is a reimbursement estimate. The configured primary EOB requirement gates secondary claim submission, while the demo can estimate both insurer contributions before an EOB. The Sen oracle stays unchanged and Priya's OOP stays undetermined.
+
+Approved fictional semantics where the original Sen policy JSON is silent:
+
+| Decision | Approved behavior |
+|---|---|
+| Payer-specific allocation, OD-1/2 | Allow explicit CPT exclusions for either payer. Compute each payer's eligible charges from its own verified coverage. Treat each configured CPT sublimit as a per-claim cap across lines with that CPT, before the deductible. Allocate the primary payment proportionally across its eligible lines in paise with largest remainders and stable line IDs as tie-breakers. For each line the secondary eligible amount is the lesser of its own allowed amount and the unpaid billed amount after the line's primary payment. Secondary then applies its own configured deductible, coinsurance, copay and limit. Unknown coverage, unsupported exclusion rules or unsupported financial terms yield an explicit undetermined result with zero balance changes. |
+| Period and sharing, OD-18 | Use explicit synthetic service dates and inclusive policy start/end dates. Track deductible and benefit balances independently by insurer, policy and period, shared across covered members and primary/secondary roles only for the approved synthetic ledger. Consume only that payer's deductible applied to its eligible charge and limit equal to its payment. Same-period balances carry forward. A new explicitly configured period starts from its own opening balances with no inter-period transfer. Missing or overlapping period data yield an undetermined ledger result. Keep the undated Sen surgery as a read-only estimate. |
+| Order and idempotency, OD-18 | Process synthetic ledger claims by service date, then stable claim ID. An identical retry returns the recorded outcome. Re-use of an ID with changed facts is rejected, as is retroactive insertion before an already posted claim that shares a balance. Atomically commit both payer balance changes with the outcome only for a fully determined claim. Estimates, validation failures and unresolved outcomes consume nothing. The local ledger remains in memory. |
+
+**Separate synthetic test case.** Declare two fictional policy periods with the same opening terms and two covered members on both policies. For the fixed payment order under test, primary has a ₹30 deductible, 80% insurer coinsurance and a ₹1,000 limit. Secondary has a ₹15 deductible, 50% insurer coinsurance and a ₹1,000 limit. Both cover the test CPT with no copay or sublimit. For two ₹100 claims by different members in the first period, expected primary / secondary / OOP are ₹56 / ₹14.50 / ₹29.50, then ₹80 / ₹10 / ₹10. Retrying the first claim returns its original result without further consumption. On day one of the second period, a new ₹100 claim returns to ₹56 / ₹14.50 / ₹29.50. Additional fixtures cover asymmetric coverage, per-CPT caps, copay and rounding ties.
+
+Candidate approved these fictional semantics before implementation.
+Merged baseline verification: 55 backend checks passed with real OCR, zero skipped or failed. Tracked fixture binaries were unchanged.
+
+**Implementation evidence.** `backend/services/calculation.py` powers the existing case estimates with payer-specific allowed expenses, proportional CPT sublimits and line-level payment reconciliation. Combined payments cannot exceed the billed or eligible amount on a line. Each payer's aggregate payment equals its line allocations, and combined payments plus OOP equal total billed charges. A nonempty unsupported exclusion rule or unverified policy term produces an undetermined amount. Explicit CPT exclusions use the payer's `covered: false` setting.
+
+`backend/services/claim_ledger.py` posts the separate fixture in `mock_data/expected_outputs/fictional_rollover_scenario.json`. The ledger is process-local and opt-in. The existing case API remains an estimate, with no ledger consumption or new posting endpoint. The tests verify same-period balance sharing across members and payer roles, fresh period balances, concurrent duplicate claims, changed retries, invalid periods, retroactive rejection, and no consumption for estimates or failed calculations. The verified Sen oracle and Priya's undetermined OOP are preserved.
+
+The next milestone adds consolidated reporting and browser verification. Production storage and external claims settlement remain outside the assessed local demo.
+
+Milestone C gate: 63 backend checks passed with real OCR, zero skips or failures. The 55 baseline checks were retained. The existing asymmetric exclusion regression now asserts the approved exact payments instead of the former undetermined outcome. Eight new financial and posting checks passed. Pip check passed and tracked inputs were unchanged.

@@ -136,3 +136,7 @@ The sequential intake milestone is implemented on `feature/audited-intake`. Two 
 ## Milestone B candidate · 2026-12-04
 
 Implemented typed fictional insurer lookup, reflected release gates and explicit mock pre-authorization submission and polling. The merged A baseline is preserved. The backend gate passed 55 checks with real OCR and no fixture changes. See [PLAN.md](PLAN.md) for verified behavior and the decisions deferred to C. C awaits human review and merge of B.
+
+## Milestone C candidate · 2026-12-04
+
+Approved fictional COB rules now produce payer-specific line allocations and auditable reconciliation. The separate synthetic claims ledger verifies policy-period deductible and limit carry-forward, idempotent posting, and period resets. The case workflow remains an estimate and retains the Sen oracle and undetermined Priya OOP. The backend suite passed 63 checks with real OCR. See [PLAN.md](PLAN.md) for decisions, scope, and remaining work.
