@@ -5,29 +5,17 @@ import Icon from "./Icon";
 
 const STORE_KEY = "duco-briefing-voice";
 
-interface Voice {
-  id: string;
-  name: string;
-  locale: string;
-  gender: string;
-  kind: "offline" | "neural";
-  available: boolean;
-}
+const CHOICES = [
+  { id: "windows:MSTTS_V110_enUS_MarkM", label: "Male voice", icon: "male" },
+  { id: "windows:MSTTS_V110_enIN_HeeraM", label: "Female voice", icon: "female" },
+] as const;
 
 interface Catalog {
-  voices: Voice[];
-  default_voice: string | null;
-  azure_status: "available" | "unavailable" | "setup_required";
+  voices: { id: string; available: boolean }[];
 }
 
 export interface VoicePickerHandle {
   stop: () => void;
-}
-
-function voiceLabel(voice: Voice) {
-  const locale = voice.locale === "en-IN" ? "Indian English" : voice.locale === "en-US" ? "US English" : voice.locale;
-  const availability = voice.available ? "" : " · Unavailable";
-  return `${voice.name} · ${[voice.gender, locale].filter(Boolean).join(", ")}${availability}`;
 }
 
 export default function VoicePicker({ ref, apiBase, value, onChange, onPreview, disabled }: {
@@ -71,11 +59,11 @@ export default function VoicePicker({ ref, apiBase, value, onChange, onPreview, 
         if (controller.signal.aborted) return;
         let remembered: string | null = null;
         try { remembered = localStorage.getItem(STORE_KEY); } catch { /* Use the current default. */ }
-        onChange(remembered || result.default_voice || "");
+        onChange(CHOICES.find(choice => choice.id === remembered)?.id ?? CHOICES[0].id);
         setCatalog(result);
       } catch {
         if (!controller.signal.aborted) {
-          onChange("");
+          onChange(CHOICES[0].id);
           setMessage("The voice list is unavailable. Reload to try again.");
         }
       }
@@ -127,26 +115,16 @@ export default function VoicePicker({ ref, apiBase, value, onChange, onPreview, 
   return (
     <div className="voice-picker">
       <div className="voice-picker-row">
-        <label className="select-control">
-          Briefing voice
-          <select value={value} onChange={event => change(event.target.value)} disabled={disabled || !catalog}>
-            {!catalog && <option value="">Voice list</option>}
-            {catalog && !value && <option value="">No voice selected</option>}
-            {catalog && value && !catalog.voices.some(voice => voice.id === value) && (
-              <option value={value} disabled>Previously selected voice unavailable</option>
-            )}
-            {catalog && ["offline", "neural"].map(kind => {
-              const voices = catalog.voices.filter(voice => voice.kind === kind);
-              if (!voices.length) return null;
-              return (
-                <optgroup key={kind} label={kind === "offline" ? "Offline voices" :
-                  catalog.azure_status === "setup_required" ? "Neural voices · Setup required" : "Neural voices"}>
-                  {voices.map(voice => <option key={voice.id} value={voice.id} disabled={!voice.available}>{voiceLabel(voice)}</option>)}
-                </optgroup>
-              );
-            })}
-          </select>
-        </label>
+        <div className="actions" role="group" aria-label="Briefing voice">
+          {CHOICES.map(choice => (
+            <button key={choice.id} type="button" className={`button player-button${value === choice.id ? " primary" : ""}`}
+              aria-label={choice.label} title={choice.label} aria-pressed={value === choice.id}
+              disabled={disabled || !catalog?.voices.some(voice => voice.id === choice.id && voice.available)}
+              onClick={() => { if (value !== choice.id) change(choice.id); }}>
+              <Icon name={choice.icon} />
+            </button>
+          ))}
+        </div>
         <button type="button" className="button player-button" aria-label={previewLabel} title={previewLabel}
           disabled={disabled || !available} onClick={() => void togglePreview()}>
           <Icon name={previewState === "idle" ? "briefing" : "pause"} />
@@ -155,10 +133,6 @@ export default function VoicePicker({ ref, apiBase, value, onChange, onPreview, 
       {(message || previewState !== "idle") && <p className="muted text-sm" role="status">
         {message || (previewState === "loading" ? "Preparing voice preview…" : "Playing voice preview.")}
       </p>}
-      <details className="disclosure">
-        <summary>About these voices</summary>
-        <p className="muted">Offline voices come from Windows. Neural voices require an opt-in Azure Speech resource and internet access. See DEMO.md in the repository for setup. Online briefings are limited to the bundled synthetic case.</p>
-      </details>
     </div>
   );
 }

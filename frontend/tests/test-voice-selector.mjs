@@ -43,42 +43,49 @@ async function preview() {
 try {
   await page.goto(process.env.DUCO_TEST_ORIGIN || "http://localhost:3017");
   await page.getByRole("button", { name: "Run Sen scenario" }).click();
-  const select = page.getByLabel("Briefing voice");
+  const picker = page.getByRole("group", { name: "Briefing voice" });
+  const male = picker.getByRole("button", { name: "Male voice", exact: true });
+  const female = picker.getByRole("button", { name: "Female voice", exact: true });
   const first = await generate();
-  assert.equal(first.audio_voice, "Microsoft Heera");
+  assert.equal(first.audio_voice, "Microsoft Mark");
+  assert.equal(await male.getAttribute("aria-pressed"), "true");
+  assert.equal(await picker.getByRole("button").count(), 2);
+  await page.getByText("Transcript", { exact: true }).click();
   assert.equal(first.audio_provider, "Windows Speech");
   assert.equal(first.audio_fallback, false);
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.waitForFunction(() => document.querySelector("audio").currentTime > 0);
-  const heera = await preview();
-  assert.equal(heera.audio_voice_id, first.audio_voice_id);
+  const activeSentence = page.locator(".transcript [aria-current=true]");
+  assert.ok(first.audio_cues.length > 1);
+  await activeSentence.waitFor();
+  const next = first.audio_cues[1];
+  await page.locator("audio").evaluate((media, time) => { media.currentTime = time; }, next.start + 0.1);
+  await activeSentence.filter({ hasText: next.text }).waitFor();
+  const mark = await preview();
+  assert.equal(mark.audio_voice_id, first.audio_voice_id);
   await page.getByRole("button", { name: "Stop voice preview" }).click();
   assert.ok(await page.evaluate(() => window.lastVoicePreview.paused));
 
-  const raviId = await select.locator("option").filter({ hasText: "Microsoft Ravi" }).getAttribute("value");
-  await select.selectOption(raviId);
+  await female.click();
   await page.locator("audio").waitFor({ state: "detached" });
-  const ravi = await preview();
-  assert.equal("windows:" + ravi.audio_voice_id, raviId);
-  assert.notEqual(ravi.audio_data, heera.audio_data);
+  const heera = await preview();
+  assert.equal(heera.audio_voice, "Microsoft Heera");
+  assert.notEqual(heera.audio_data, mark.audio_data);
 
-  // Generating a briefing while the sample plays must stop it first.
   const second = await generate();
   assert.ok(await page.evaluate(() => window.lastVoicePreview.paused));
-  assert.equal(second.audio_voice, "Microsoft Ravi");
-  assert.equal(second.audio_voice_id, ravi.audio_voice_id);
+  assert.equal(second.audio_voice, "Microsoft Heera");
+  assert.equal(second.audio_voice_id, heera.audio_voice_id);
   assert.notEqual(second.audio_data, first.audio_data);
   assert.match(second.transcript, /₹29,400/);
-  await page.getByText(/Voice: Microsoft Ravi/).waitFor();
+  assert.doesNotMatch(await page.locator(".audio-panel").innerText(), /Microsoft Mark|Microsoft Heera/);
 
   await page.reload();
   await page.getByRole("button", { name: "Run Sen scenario" }).click();
-  await page.waitForFunction(expected => [...document.querySelectorAll("select")]
-    .some(item => item.value === expected), raviId);
-  assert.equal(await select.inputValue(), raviId);
+  await page.waitForFunction(() => document.querySelector('[aria-label="Female voice"]')?.getAttribute("aria-pressed") === "true");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
-  console.log("PASS installed Heera/Ravi previews and briefings, playback exclusion, voice metadata, and persisted selection");
+  console.log("PASS Mark default, two anonymous voice buttons, Heera previews, timed transcript, and persistence");
 } finally {
   await browser.close();
 }

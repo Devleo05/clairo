@@ -4,7 +4,7 @@ export type IconName =
   | "sun" | "moon" | "duco-mark" | "upload" | "file-text" | "evidence"
   | "arrow-right" | "download" | "activity" | "briefing" | "coverage" | "finance"
   | "warning" | "blocked" | "done" | "pending" | "unknown" | "clinical"
-  | "play" | "pause" | "replay" | "volume" | "muted";
+  | "play" | "pause" | "replay" | "volume" | "muted" | "male" | "female";
 
 const statusIcons: Partial<Record<string, IconName>> = {
   approved: "done", completed: "done", confirmed: "done", done: "done", extracted: "done",

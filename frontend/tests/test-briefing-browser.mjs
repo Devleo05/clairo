@@ -32,10 +32,11 @@ try {
   assert.match(briefing.transcript, /₹3,52,000.*₹68,600.*₹29,400/);
   assert.match(briefing.transcript, /Priya's out-of-pocket cost cannot be determined/);
   assert.match(briefing.transcript, /Household out-of-pocket cost cannot be determined/);
-  const transcript = page.getByText(briefing.transcript, { exact: true });
+  const transcript = page.locator(".transcript p");
   assert.equal(await transcript.isVisible(), false);
   await page.getByText("Transcript", { exact: true }).click();
   await transcript.waitFor();
+  assert.equal((await transcript.innerText()).replace(/\s+/g, " "), briefing.transcript);
 
   const buttons = page.getByRole("group", { name: "Briefing playback" });
   if (fallback) {
@@ -47,7 +48,7 @@ try {
     assert.equal(briefing.audio_available, true);
     assert.equal(briefing.audio_mime_type, "audio/wav");
     assert.ok(briefing.audio_provider && briefing.audio_voice_id && briefing.audio_voice);
-    await page.getByText(`Voice: ${briefing.audio_voice} · ${briefing.audio_provider}`, { exact: false }).waitFor();
+    assert.doesNotMatch(await page.locator(".audio-panel").innerText(), /Microsoft Mark|Microsoft Heera/);
     if (briefing.audio_fallback) {
       assert.ok(briefing.audio_fallback_reason);
       await page.getByText(/Offline fallback/).waitFor();

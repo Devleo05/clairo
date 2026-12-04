@@ -279,6 +279,7 @@ class SynthesizedAudio:
     provider: str | None = None
     voice: str | None = None
     voice_id: str | None = None
+    cues: tuple[tuple[float, str], ...] = ()
 
 
 class SpeechUnavailable(RuntimeError):
@@ -307,7 +308,7 @@ def build_audio_briefing_response(
         "transcript": transcript, "transcript_available": bool(transcript),
         "audio_available": False, "audio_mime_type": None, "audio_format": None,
         "audio_data": None, "audio_encoding": None,
-        "audio_provider": None, "audio_voice": None, "audio_voice_id": None,
+        "audio_provider": None, "audio_voice": None, "audio_voice_id": None, "audio_cues": [],
         "audio_fallback": False, "audio_fallback_reason": None,
         "audio_reason": "Local speech is disabled. Enable it on a supported Windows backend.",
     }
@@ -330,6 +331,7 @@ def build_audio_briefing_response(
             "audio_format": extension, "audio_data": audio.content,
             "audio_encoding": "base64", "audio_reason": None,
             "audio_provider": audio.provider, "audio_voice": audio.voice, "audio_voice_id": audio.voice_id,
+            "audio_cues": [{"start": start, "text": text} for start, text in audio.cues],
             "audio_fallback": is_secondary, "audio_fallback_reason": reason if is_secondary else None,
         }
     if reason:

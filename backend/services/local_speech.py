@@ -22,6 +22,7 @@ $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
 Add-Type -AssemblyName System.Speech
 $speech = [System.Speech.Synthesis.SpeechSynthesizer]::new()
 $stream = [IO.MemoryStream]::new()
+$bookmarksRegistered = $false
 try {
     $voices = @($speech.GetInstalledVoices() | Where-Object {
         $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en'
@@ -43,23 +44,30 @@ try {
     if ($voices.Count -eq 0) { throw 'Requested English speech voice is unavailable' }
     $speech.SelectVoice($voices[0].VoiceInfo.Name)
     if ($speech.Voice.Id -cne $voices[0].VoiceInfo.Id) { throw 'Unexpected voice substitution' }
-    $selected = @{ name = $speech.Voice.Name; id = $speech.Voice.Id } | ConvertTo-Json -Compress
+    $selected = @{ name = $speech.Voice.Name; id = $speech.Voice.Id }
     $speech.Rate = -1
     $speech.SetOutputToWaveStream($stream)
     $prompt = [System.Speech.Synthesis.PromptBuilder]::new($voices[0].VoiceInfo.Culture)
-    $sections = @($request.text -split "\r?\n" | Where-Object { $_.Trim() })
-    for ($i = 0; $i -lt $sections.Count; $i++) {
-        if ($i -gt 0) { $prompt.AppendBreak([TimeSpan]::FromMilliseconds(360)) }
-        $prompt.AppendText($sections[$i])
+    $null = Register-ObjectEvent $speech BookmarkReached -SourceIdentifier DucoSpeechBookmark
+    $bookmarksRegistered = $true
+    for ($i = 0; $i -lt $request.segments.Count; $i++) {
+        if ($request.segments[$i].topic_break) { $prompt.AppendBreak([TimeSpan]::FromMilliseconds(360)) }
+        $prompt.AppendBookmark([string]$i)
+        $prompt.AppendText($request.segments[$i].spoken)
     }
+    $prompt.AppendBookmark("end")
     $speech.Speak($prompt)
+    $selected.cues = @(Get-Event -SourceIdentifier DucoSpeechBookmark -ErrorAction SilentlyContinue | ForEach-Object {
+        @{ index = $_.SourceEventArgs.Bookmark; start = $_.SourceEventArgs.AudioPosition.TotalSeconds }
+    })
     $speech.SetOutputToNull()
     $output = [Console]::OpenStandardOutput()
     $stream.WriteTo($output)
     $output.Flush()
-    $metadata = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($selected))
+    $metadata = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $selected -Compress)))
     [Console]::Error.WriteLine("DUCO_VOICE:" + $metadata)
 } finally {
+    if ($bookmarksRegistered) { Unregister-Event -SourceIdentifier DucoSpeechBookmark }
     $speech.Dispose()
     $stream.Dispose()
 }
@@ -148,14 +156,21 @@ class WindowsSpeechProvider:
         raise SpeechUnavailable("The selected Windows voice is unavailable. Choose another offline voice.")
 
     def _synthesize(self, executable: str, transcript: str) -> SynthesizedAudio:
-        result = _invoke(executable, {"mode": "speak", "voice_id": self.voice_id,
-                                      "text": speech_sections(transcript)}, 20)
+        sentences = re.split(r"(?<=[.!?])\s+", transcript.strip())
+        topics = set(speech_sections(transcript).splitlines()[1:])
+        segments = []
+        for index, sentence in enumerate(sentences):
+            spoken = spoken_text(sentence)
+            topic_break = index > 0 and any(topic.startswith(spoken) for topic in topics)
+            segments.append({"spoken": spoken, "topic_break": topic_break})
+        result = _invoke(executable, {"mode": "speak", "voice_id": self.voice_id, "segments": segments}, 20)
         data = result.stdout
         if len(data) > 8 * 1024 * 1024:
             raise ValueError("Speech output exceeds the demo size limit")
         with wave.open(BytesIO(data), "rb") as pcm:
             if pcm.getsampwidth() != 2 or pcm.getnframes() < pcm.getframerate() // 2:
                 raise ValueError("Speech did not return a playable PCM clip")
+            duration = pcm.getnframes() / pcm.getframerate()
             samples = array("h", pcm.readframes(pcm.getnframes()))
         if not any(samples):
             raise ValueError("Speech output was silent")
@@ -163,4 +178,15 @@ class WindowsSpeechProvider:
         if marker is None:
             raise ValueError("Windows Speech did not report the selected voice")
         selected = json.loads(base64.b64decode(marker[1]))
-        return SynthesizedAudio(data, "audio/wav", "wav", "Windows Speech", selected["name"], selected["id"])
+        times = {cue["index"]: cue["start"] for cue in selected.get("cues", [])}
+        bookmark_end = times.get("end", 0)
+        if not bookmark_end:
+            return SynthesizedAudio(data, "audio/wav", "wav", "Windows Speech", selected["name"], selected["id"])
+        # SAPI bookmark clocks can use a different sample rate from the emitted WAV.
+        clock_ratio = duration / bookmark_end
+        starts = [times.get(str(index), -1) * clock_ratio for index in range(len(sentences))]
+        cues = tuple(zip(starts, sentences)) if (
+            starts and 0 <= starts[0] and starts[-1] < duration
+            and all(first < second for first, second in zip(starts, starts[1:]))
+        ) else ()
+        return SynthesizedAudio(data, "audio/wav", "wav", "Windows Speech", selected["name"], selected["id"], cues)

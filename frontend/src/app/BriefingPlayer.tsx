@@ -9,7 +9,7 @@ export interface Briefing {
   audio_data: string | null;
   audio_reason: string | null;
   audio_provider: string | null;
-  audio_voice: string | null;
+  audio_cues?: { start: number; text: string }[];
   audio_fallback: boolean;
   audio_fallback_reason: string | null;
 }
@@ -64,6 +64,8 @@ export default function BriefingPlayer({ briefing, audioRef, onPlay }: {
   }
 
   const mutedOutput = muted || volume === 0;
+  const cues = briefing.audio_cues ?? [];
+  const currentSentence = playing ? cues.findLastIndex(cue => cue.start <= position) : -1;
   return (
     <div className="briefing">
       <p role="status" className="muted">
@@ -71,13 +73,7 @@ export default function BriefingPlayer({ briefing, audioRef, onPlay }: {
           source ? (playing ? "Playing briefing." : "Audio ready.") :
           "Audio unavailable. Open Transcript below."}
       </p>
-      {source && briefing.audio_provider && (
-        <p className="muted text-xs">
-          Voice: {briefing.audio_voice || "unspecified"} · {briefing.audio_provider}
-          {briefing.audio_fallback && " · Offline fallback"}
-
-        </p>
-      )}
+      {source && briefing.audio_fallback && <p className="muted text-xs">Offline fallback</p>}
       {(briefing.audio_fallback_reason || briefing.audio_reason) && (
         <details className="disclosure">
           <summary>Audio details</summary>
@@ -136,7 +132,10 @@ export default function BriefingPlayer({ briefing, audioRef, onPlay }: {
       {briefing.transcript_available && (
         <details className="transcript">
           <summary>Transcript</summary>
-          <p>{briefing.transcript}</p>
+          <p>{cues.length && !mediaError ? cues.map((cue, index) => (
+            <span key={cue.start} className={index === currentSentence ? "spoken-sentence" : undefined}
+              aria-current={index === currentSentence ? "true" : undefined}>{cue.text}{index < cues.length - 1 ? " " : ""}</span>
+          )) : briefing.transcript}</p>
         </details>
       )}
     </div>
