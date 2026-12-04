@@ -29,27 +29,14 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
 ## Required 1 · Open the application
 
-1. Open [the dashboard](http://localhost:3017) if the demo is already running. You should see **Coverage coordination** and **Case intake**.
-2. To start from a stopped app, open PowerShell at the repository root and run:
+1. Open PowerShell at the repository root and run:
 
    ```powershell
-   $env:Path = "C:/Program Files/Tesseract-OCR;$env:Path"
-   $env:DUCO_TTS = "windows"
-   $env:DUCO_DASHBOARD_ORIGINS = "http://localhost:3017"
-   & backend/venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8017
+   npm start
    ```
 
-   Leave it open. [API health](http://127.0.0.1:8017/health) should return `{"status":"ok"}`.
-
-3. Open a second PowerShell window at the repository root and run:
-
-   ```powershell
-   $env:NEXT_PUBLIC_API_BASE = "http://127.0.0.1:8017"
-   npm --prefix frontend run build
-   npm --prefix frontend run start -- --hostname 127.0.0.1 --port 3017
-   ```
-
-   Open [the dashboard](http://localhost:3017) in Chrome or Edge. For a fresh install, see [README.md](README.md).
+2. Wait for **DuCO-Agent ready**. Open [the dashboard](http://localhost:3017) in Chrome or Edge. Look for **Coverage coordination** and **Case intake**. [API health](http://127.0.0.1:8017/health) should return `{"status":"ok"}`.
+3. Keep the terminal open while testing. Press Ctrl+C to stop both services. If startup fails, follow the terminal message or use the [manual startup fallback](README.md#manual-startup-fallback).
 
 ![Starting dashboard](docs/assets/case-intake.webp)
 
@@ -142,7 +129,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
    ```
 
    Expect **Deductible rollover verified**. This separate synthetic example has two ₹100 bills in one policy period. Primary / secondary / patient payments are ₹56 / ₹14.50 / ₹29.50 for the first, then ₹80 / ₹10 / ₹10 for the second. A new policy period starts with the first split again. The Sen dashboard displays estimates.
-5. **Transcript fallback.** Stop the API, run `Remove-Item Env:DUCO_TTS -ErrorAction SilentlyContinue`, then restart it without the speech flag, run the Sen scenario and select **Generate Patient Briefing**. The transcript should appear with an audio unavailable explanation. Restore `DUCO_TTS=windows` to hear the demo again.
+5. **Transcript fallback.** Stop the launcher. Follow the [manual startup fallback](README.md#manual-startup-fallback), omitting the `DUCO_TTS` line. Before starting the API, run `Remove-Item Env:DUCO_TTS -ErrorAction SilentlyContinue`. Run the Sen scenario and select **Generate Patient Briefing**. Expect a transcript with an audio unavailable explanation. Stop both manual services and use `npm start` to restore offline audio on Windows.
 
 ### Optional reference · What the advanced checks prove
 
