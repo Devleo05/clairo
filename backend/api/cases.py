@@ -85,6 +85,7 @@ def run_case(
     case_id: str,
     simulate_low_confidence: bool = False,
     simulate_total_mismatch: bool = False,
+    mock_insurer_scenario: Optional[str] = None,
 ):
     if case_id not in _CASES:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -92,6 +93,7 @@ def run_case(
         _CASES[case_id],
         simulate_low_confidence=simulate_low_confidence,
         simulate_total_mismatch=simulate_total_mismatch,
+        mock_insurer_scenario=mock_insurer_scenario,
     )
     _CASES[case_id] = state
     return state.model_dump()

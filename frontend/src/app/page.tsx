@@ -359,6 +359,12 @@ export default function DashboardPage() {
                         </span>
                       </div>
                       <p className="text-slate-700 text-xs">{pa.letter_summary}</p>
+                      {pa.mock_submission && (
+                        <p className="text-xs text-indigo-700">
+                          Mock API submission: {pa.mock_submission.status}
+                          {pa.mock_submission.request_id ? ` (${pa.mock_submission.request_id})` : ""}
+                        </p>
+                      )}
                       <div className="text-xs text-amber-700">
                         Missing fields: {(pa.missing_fields || []).join(", ")}
                       </div>

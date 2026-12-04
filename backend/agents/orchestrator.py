@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -11,19 +9,46 @@ from backend.models.state import AuditEvent, CaseState, HumanCheckpoint, PlanSte
 from backend.services.calculation import calculate_claim
 from backend.services.cob import evaluate_cob_rules
 from backend.services.intake import claims_from_documents
-
-ROOT = Path(__file__).resolve().parents[2]
-POLICIES_DIR = ROOT / "mock_data" / "policies"
-
-
-def _load_policies() -> tuple[dict[str, Any], dict[str, Any]]:
-    pol_a = json.loads((POLICIES_DIR / "insurer1_plan_a.json").read_text())
-    pol_b = json.loads((POLICIES_DIR / "insurer2_plan_b.json").read_text())
-    return pol_a, pol_b
+from backend.services.mock_insurer_client import MockInsurerClient, MockInsurerError
 
 
 def _log(state: CaseState, node: str, event_type: str, details: str) -> None:
     state.audit.append(AuditEvent(node=node, event_type=event_type, details=details))
+
+
+def _log_mock_calls(state: CaseState, client: MockInsurerClient) -> None:
+    for method, operation, status_code in client.calls:
+        _log(state, "mock_insurer_api", "tool_call", "{} {} returned HTTP {}".format(method, operation, status_code))
+
+
+def _pause_for_insurer_api(state: CaseState, error: MockInsurerError, stage: str) -> CaseState:
+    _log(state, "mock_insurer_api", "error", "{} returned HTTP {}; workflow paused for review".format(
+        error.operation, error.status_code
+    ))
+    existing = next((
+        checkpoint for checkpoint in state.human_checkpoints
+        if checkpoint.status == "open"
+        and checkpoint.evidence
+        and checkpoint.evidence[0].get("key") == "insurer_api_unavailable"
+        and checkpoint.evidence[0].get("stage") == stage
+    ), None)
+    if existing is None:
+        state.human_checkpoints.append(HumanCheckpoint(
+            checkpoint_id=str(uuid.uuid4()),
+            type="INSURER_API_REVIEW",
+            question="The fictional insurer API could not complete {} (HTTP {}). Review the mock service and confirm when it is ready to retry.".format(
+                stage.replace("_", " "), error.status_code
+            ),
+            evidence=[{
+                "key": "insurer_api_unavailable",
+                "stage": stage,
+                "operation": error.operation,
+                "status_code": error.status_code,
+                "retryable": error.status_code in {500, 502, 503, 504},
+            }],
+        ))
+    state.status = "awaiting_human"
+    return state
 
 
 def _confirmed_total(resolution: Dict[str, Any]) -> Optional[int]:
@@ -233,6 +258,7 @@ def run_case_workflow(
     state: CaseState,
     simulate_low_confidence: bool = False,
     simulate_total_mismatch: bool = False,
+    mock_insurer_scenario: Optional[str] = None,
 ) -> CaseState:
     """Execute the conditional multi-agent graph until completion or HITL checkpoint."""
     if not state.plan:
@@ -243,6 +269,15 @@ def run_case_workflow(
             PlanStep(step="calculation", status="pending"),
             PlanStep(step="preauth_drafts", status="pending"),
         ]
+
+    if any(
+        checkpoint.status == "open"
+        and checkpoint.evidence
+        and checkpoint.evidence[0].get("key") == "insurer_api_unavailable"
+        for checkpoint in state.human_checkpoints
+    ):
+        state.status = "awaiting_human"
+        return state
 
     # 1. Intake & Extraction
     if state.current_node == "intake":
@@ -339,8 +374,38 @@ def run_case_workflow(
         state.plan[1].status = "done"
         state.current_node = "cob_decision"
 
-    # 3. COB Decision
-    pol_a, pol_b = _load_policies()
+    # 3. Fetch policy data and evaluate COB from the mock insurer API responses.
+    pol_a = pol_b = None
+    if state.current_node in {"cob_decision", "calculation"}:
+        client = MockInsurerClient(mock_insurer_scenario)
+        required_codes = {
+            claim.get("patient"): claim.get("cpts", [])
+            for claim in state.claims
+        }
+        try:
+            policies, eligibility = client.load_policy_bundle(required_codes)
+        except MockInsurerError as error:
+            _log_mock_calls(state, client)
+            client.close()
+            return _pause_for_insurer_api(state, error, "policy_verification")
+        _log_mock_calls(state, client)
+        client.close()
+        pol_a, pol_b = policies["Insurer1"], policies["Insurer2"]
+        state.mock_insurer_eligibility = eligibility
+        for claim in state.claims:
+            for item in eligibility:
+                if item.get("patient") == claim.get("patient"):
+                    if item.get("active") is False or item.get("service_covered") is False:
+                        state.validations.append(ValidationResult(
+                            validation_id=str(uuid.uuid4()), check="mock_insurer_eligibility", result="fail",
+                            details="Mock eligibility rejected a configured service for {} under {}.".format(
+                                claim.get("patient"), item.get("insurer")
+                            ), triggered_action="blocked",
+                        ))
+                        state.status = "blocked"
+                        _log(state, "mock_insurer_api", "validation", "Eligibility was inactive or service was not covered; calculation stopped")
+                        return state
+
     if state.current_node == "cob_decision":
         patients = [claim.get("patient") for claim in state.claims]
         aarav_name = next((name for name in patients if name and name.startswith("Aarav")), "Aarav Sen")
@@ -417,29 +482,87 @@ def run_case_workflow(
     # 5. Pre-Auth Letter Drafts (never claims approval)
     if state.current_node == "preauth_drafts":
         aarav_billed = next((claim.get("billed_paise") for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), 45000000)
+        aarav_claim = next((claim for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), {})
         missing_amount = aarav_billed is None
         total_label = "MISSING" if missing_amount else "₹{:,.0f}".format(aarav_billed / 100)
         aarav_missing_fields = ["icd10", "member_id", "surgeon", "hospital"]
         if missing_amount:
             aarav_missing_fields.append("estimated_total")
-        state.preauth = [
-            {
-                "insurer": "Insurer2",
-                "coverage_designation": "primary",
-                "status": "draft",
-                "status_source": "none",
-                "missing_fields": aarav_missing_fields,
-                "letter_summary": "Pre-auth draft for Insurer2 (Plan B, Primary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
-            },
-            {
-                "insurer": "Insurer1",
-                "coverage_designation": "secondary",
-                "status": "draft",
-                "status_source": "none",
-                "missing_fields": aarav_missing_fields,
-                "letter_summary": "Pre-auth draft for Insurer1 (Plan A, Secondary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
-            },
-        ]
+        if not state.preauth:
+            state.preauth = [
+                {
+                    "insurer": "Insurer2",
+                    "coverage_designation": "primary",
+                    "status": "draft",
+                    "status_source": "none",
+                    "missing_fields": aarav_missing_fields,
+                    "letter_summary": "Pre-auth draft for Insurer2 (Plan B, Primary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
+                },
+                {
+                    "insurer": "Insurer1",
+                    "coverage_designation": "secondary",
+                    "status": "draft",
+                    "status_source": "none",
+                    "missing_fields": aarav_missing_fields,
+                    "letter_summary": "Pre-auth draft for Insurer1 (Plan A, Secondary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
+                },
+            ]
+
+        for draft in state.preauth:
+            prior_submission = draft.get("mock_submission", {})
+            if prior_submission and prior_submission.get("status") != "unavailable":
+                continue
+            if missing_amount or not aarav_claim.get("cpts"):
+                draft["mock_submission"] = {
+                    "status": "not_submitted",
+                    "status_source": "workflow_validation",
+                    "reason": "A confirmed estimate total and procedure codes are required for mock submission.",
+                }
+                continue
+            line_items = aarav_claim.get("line_items") or []
+            procedures = [
+                {
+                    "cpt": item.get("code") or item.get("cpt_code"),
+                    "description": item.get("description"),
+                    "estimated_amount_paise": (
+                        int(item["amount_rupees"]) * 100 if item.get("amount_rupees") is not None else None
+                    ),
+                }
+                for item in line_items
+            ] or [{"cpt": code} for code in aarav_claim.get("cpts", [])]
+            mock_client = MockInsurerClient(mock_insurer_scenario)
+            try:
+                response = mock_client.submit_preauth(
+                    draft["insurer"],
+                    "Aarav Sen",
+                    {
+                        "coverage_designation": draft["coverage_designation"],
+                        "patient": {"name": "Aarav Sen"},
+                        "diagnosis": aarav_claim.get("diagnoses", []),
+                        "procedures": procedures,
+                        "estimated_total_paise": aarav_billed,
+                        "clinical_evidence": aarav_claim.get("source_documents", []),
+                        "missing_fields": draft["missing_fields"],
+                    },
+                )
+            except MockInsurerError as error:
+                _log_mock_calls(state, mock_client)
+                mock_client.close()
+                draft["mock_submission"] = {
+                    "status": "unavailable",
+                    "status_source": "none",
+                    "http_status": error.status_code,
+                }
+                return _pause_for_insurer_api(state, error, "preauth_submission")
+            _log_mock_calls(state, mock_client)
+            mock_client.close()
+            draft["mock_submission"] = {
+                **response,
+                "status_source": "mock_insurer_api",
+            }
+            _log(state, "mock_insurer_api", "preauth_status", "{} mock pre-authorization status: {}".format(
+                draft["insurer"], response["status"]
+            ))
         state.plan[4].status = "done"
         state.status = "completed"
         state.current_node = "done"
