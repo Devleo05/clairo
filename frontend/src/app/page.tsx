@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { buildCostFlow, type CostFlowStatus } from "./costFlow";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
@@ -98,6 +98,7 @@ export default function DashboardPage() {
   const [simLowConf, setSimLowConf] = useState(false);
   const [simMismatch, setSimMismatch] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [userQuery, setUserQuery] = useState("");
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
   const [audioBriefing, setAudioBriefing] = useState<{
     transcript: string;
@@ -108,7 +109,27 @@ export default function DashboardPage() {
     audio_reason: string | null;
   } | null>(null);
 
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/api/cases/demo/query`)
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load the supplied demo request");
+        return response.json();
+      })
+      .then((data) => {
+        if (active) setUserQuery((current) => current || data.user_query || "");
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Could not load the supplied demo request");
+      });
+    return () => { active = false; };
+  }, []);
+
   async function runScenario() {
+    if (!userQuery.trim()) {
+      setError("Enter a case request before running the scenario.");
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -116,7 +137,7 @@ export default function DashboardPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          user_query: "Dual coverage surgery and PT claim for Aarav and Priya Sen",
+          user_query: userQuery.trim(),
         }),
       });
       if (!createRes.ok) throw new Error("Failed to create case");
@@ -231,6 +252,16 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-4">
+            <label className="flex min-w-72 flex-1 flex-col gap-1 text-xs text-slate-700">
+              Case request (editable)
+              <textarea
+                value={userQuery}
+                onChange={(event) => setUserQuery(event.target.value)}
+                rows={3}
+                className="min-w-72 rounded-md border border-slate-300 bg-white p-2 text-sm"
+                aria-label="Case request"
+              />
+            </label>
             <label className="flex flex-col gap-1 text-xs text-slate-700">
               Upload documents (optional)
               <input
