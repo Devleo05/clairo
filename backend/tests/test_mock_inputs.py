@@ -64,6 +64,7 @@ def test_pt_invoice_facts_are_present_and_codes_remain_missing():
     assert "Physical Therapy Evaluation and Therapeutic Exercise" in text
     assert "TOTAL CHARGES: ₹30,000" in text
     assert "synthetic" in text.lower()
+    assert "simulated handwriting" in generate_inputs.HANDWRITING_LABEL.lower()
     assert "No CPT code is stated" in text
     assert "No ICD-10 diagnosis code is stated" in text
     assert not re.search(r"\bCPT\s*(97161|97110)\b", text, re.IGNORECASE)
