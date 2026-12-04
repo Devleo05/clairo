@@ -50,7 +50,7 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
 | 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR #19 open) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
 | 8 | Frontend dashboard + cost flow | `feature/cost-flow` | VERIFIED (PR #20 open) | Responsive billed → primary → secondary → patient flow for both claims; estimated, pending, confirmed, and cannot-determine states; accessible table alternative; pure mapping test; backend values displayed without recalculation | Browser visual review remains open |
-| 9 | Audio briefing | `feature/audio-briefing` | VERIFIED (PR pending) | Transcript grounded in calculated values; injectable TTS provider protocol; transcript-only fallback; mock audio payload/API metadata tests | OD-16 stays open; no external TTS provider/voice/language selected |
+| 9 | Audio briefing | `feature/audio-briefing` | VERIFIED (PR #22 open) | Transcript grounded in calculated values; injectable TTS provider protocol; transcript-only fallback; mock audio payload/API metadata tests | OD-16 stays open; no external TTS provider/voice/language selected |
 | 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 39 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed on current feature branch (2026-12-04) | — |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
@@ -82,7 +82,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/intake-workflow` | `feat: connect document intake to case workflow` (`85bb220`) | Yes | #18 open (stacked on #17) | Upload API, source-derived claims, HITL resume; full runner 38 passed, 1 skipped, 0 failed; frontend type check passed |
 | 2026-12-04 | `feature/preauth-pdfs` | `feat: render pre-authorization draft PDFs` (`5b1d4b4`) | Yes | #19 open (stacked on #18) | Separate insurer PDFs; backend runner 39 passed, 1 skipped, 0 failed; frontend type check and PDF visual inspection passed |
 | 2026-12-04 | `feature/cost-flow` | `feat: add accessible cost flow dashboard` (`78c1bb3`) | Yes | #20 open (stacked on #19) | Mapping test and TypeScript check passed; backend runner 39 passed, 1 skipped, 0 failed |
-| 2026-12-04 | `feature/audio-briefing` | `feat: add transcript-first TTS provider interface` | Not yet | Pending | Full backend runner 42 passed, 1 skipped, 0 failed; frontend TypeScript check passed; OD-16 remains open |
+| 2026-12-04 | `feature/audio-briefing` | `feat: add transcript-first TTS provider interface` (`de0372b`) | Yes | #22 open (stacked on #20) | Full backend runner 42 passed, 1 skipped, 0 failed; frontend TypeScript check passed; OD-16 remains open |
 
 ## 6. Test status
 
