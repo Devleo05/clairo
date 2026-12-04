@@ -20,7 +20,7 @@ DuCO-Agent coordinates benefits for households covered by two health plans. It c
 
 ## Architecture and stack
 
-The Next.js and React dashboard calls a FastAPI backend. PyMuPDF extracts native PDF text and renders scanned pages for Tesseract. A bounded Python orchestrator uses typed insurer tools, human review and a pure integer-paise calculation layer. ReportLab builds PDFs. Windows System.Speech renders local WAV files. See the [state and tool diagrams](docs/ARCHITECTURE.md).
+The Next.js and React dashboard calls a FastAPI backend. PyMuPDF extracts native PDF text and renders scanned pages for Tesseract. A bounded Python orchestrator uses typed insurer tools, human review and a pure integer-paise calculation layer. ReportLab builds PDFs. Windows Speech renders local WAV files with installed voices. See the [state and tool diagrams](docs/ARCHITECTURE.md).
 
 ## Quick start
 

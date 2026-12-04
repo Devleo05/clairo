@@ -20,12 +20,12 @@ Preauthorization is checked per surgery CPT per insurer. Mock submission prerequ
 
 | UI choice | Tested Windows desktop voice | Requirement |
 |---|---|---|
-| Male voice (default) | Microsoft Mark, US English, `MSTTS_V110_enUS_MarkM` | Enabled Windows System.Speech voice on the backend host |
-| Female voice | Microsoft Heera, Indian English, `MSTTS_V110_enIN_HeeraM` | Enabled Windows System.Speech voice on the backend host |
+| Male voice (default when available) | Microsoft Mark, US English, `MSTTS_V110_enUS_MarkM` | Installed Windows OneCore voice on the backend host |
+| Female voice | Microsoft Heera, Indian English, `MSTTS_V110_enIN_HeeraM` | Installed Windows OneCore voice on the backend host |
 
 The female voice delivers Priya’s case briefing as well as Aarav’s. Priya is the patient in the demo. The Windows voice itself is Heera. The UI uses anonymous icons and accessible labels. The installed voices endpoint supplies actual availability. Selected speech is synthesized from the current validated results into downloadable WAV, with lakh/thousand/rupee phrasing and synthesis bookmarks for highlighted transcript segments. Explicit voice requests are never silently switched. Generating new speech or changing voice invalidates the previous player output. If the selected voice cannot synthesize, the transcript is retained. Preview uses a short fixed synthetic sample and stops other playback.
 
-Use `DUCO_TTS=windows` for offline synthesis. Check installed voices at [the voice endpoint](http://127.0.0.1:8017/api/audio/voices). The operating system’s desktop/OneCore voice registration and architecture determine which voices System.Speech exposes. The app does not bundle voice binaries. Speech quality depends on the host’s installed voices.
+On Windows, `npm start` enables offline speech. For a manual API launch use `DUCO_TTS=windows`. The [voice endpoint](http://127.0.0.1:8017/api/audio/voices) reports available Windows Runtime and desktop voices. The picker prefers Mark and Heera and selects an installed alternative by gender when needed. Windows PowerShell is sufficient for OneCore synthesis. The app uses OS-installed voice binaries.
 
 There is an opt-in Azure REST adapter for the bundled synthetic case. It requires network access, an Azure Speech resource, `DUCO_TTS=azure`, `AZURE_SPEECH_REGION` and `AZURE_SPEECH_KEY`. The optional `DUCO_TTS_VOICE` defaults to `en-IN-NeerjaNeural` on that provider path. The voice picker offers the two verified Windows choices. Exact synthetic case gating and fallback are regression-tested with mocked Azure responses. Live Azure synthesis was not verified for this release. Do not enable it for real patient data. Keep credentials in the local process environment and outside Git.
 

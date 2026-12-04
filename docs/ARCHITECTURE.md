@@ -15,7 +15,7 @@ flowchart LR
     Agent --> COB["Integer-paise COB engine"]
     Ledger["Separate claim posting and policy-period ledger"] --> COB
     API --> Artifacts["Case report, two clinical drafts and speech transcript"]
-    Artifacts --> Speech["Windows System.Speech<br/>WAV and speech bookmarks"]
+    Artifacts --> Speech["Windows Speech (OneCore or desktop)<br/>WAV and timed transcript"]
 ```
 
 ## Agent control flow

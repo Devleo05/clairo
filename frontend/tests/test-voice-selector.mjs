@@ -10,6 +10,9 @@ page.setDefaultTimeout(25000);
 const errors = [];
 page.on("pageerror", error => errors.push(error.message));
 await page.addInitScript(() => {
+  if (!localStorage.getItem("duco-briefing-voice")) {
+    localStorage.setItem("duco-briefing-voice", "windows:uninstalled-voice");
+  }
   window.Audio = new Proxy(window.Audio, {
     construct(target, args) {
       const clip = Reflect.construct(target, args);
@@ -18,6 +21,33 @@ await page.addInitScript(() => {
     },
   });
 });
+
+async function playAndDownload(whilePlaying) {
+  await page.locator("audio").evaluate(audio => {
+    const context = new AudioContext();
+    const analyser = context.createAnalyser();
+    context.createMediaElementSource(audio).connect(analyser);
+    analyser.connect(context.destination);
+    window.briefingSignal = { context, analyser };
+    document.addEventListener("click", () => void context.resume(), { once: true });
+  });
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  await page.waitForFunction(() => {
+    const { context, analyser } = window.briefingSignal;
+    const samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    return context.state === "running" && document.querySelector("audio").currentTime > 0
+      && samples.some(sample => Math.abs(sample) > 0.01);
+  });
+  await whilePlaying?.();
+  await page.getByRole("button", { name: "Pause", exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("link", { name: "Download briefing audio" }).click(),
+  ]);
+  assert.match(download.suggestedFilename(), /\.wav$/);
+  assert.equal(await download.failure(), null);
+}
 
 async function generate() {
   const [response] = await Promise.all([
@@ -53,14 +83,16 @@ try {
   await page.getByText("Transcript", { exact: true }).click();
   assert.equal(first.audio_provider, "Windows Speech");
   assert.equal(first.audio_fallback, false);
-  await page.getByRole("button", { name: "Play", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector("audio").currentTime > 0);
+  assert.equal(await male.isEnabled(), true);
+  assert.equal(await female.isEnabled(), true);
   const activeSentence = page.locator(".transcript [aria-current=true]");
   assert.ok(first.audio_cues.length > 1);
-  await activeSentence.waitFor();
-  const next = first.audio_cues[1];
-  await page.locator("audio").evaluate((media, time) => { media.currentTime = time; }, next.start + 0.1);
-  await activeSentence.filter({ hasText: next.text }).waitFor();
+  await playAndDownload(async () => {
+    await activeSentence.waitFor();
+    const next = first.audio_cues[1];
+    await page.locator("audio").evaluate((media, time) => { media.currentTime = time; }, next.start + 0.1);
+    await activeSentence.filter({ hasText: next.text }).waitFor();
+  });
   const mark = await preview();
   assert.equal(mark.audio_voice_id, first.audio_voice_id);
   await page.getByRole("button", { name: "Stop voice preview" }).click();
@@ -75,17 +107,20 @@ try {
   const second = await generate();
   assert.ok(await page.evaluate(() => window.lastVoicePreview.paused));
   assert.equal(second.audio_voice, "Microsoft Heera");
+  assert.equal(second.audio_provider, "Windows Speech");
+  assert.equal(second.audio_fallback, false);
   assert.equal(second.audio_voice_id, heera.audio_voice_id);
   assert.notEqual(second.audio_data, first.audio_data);
   assert.match(second.transcript, /₹29,400/);
   assert.doesNotMatch(await page.locator(".audio-panel").innerText(), /Microsoft Mark|Microsoft Heera/);
+  await playAndDownload();
 
   await page.reload();
   await page.getByRole("button", { name: "Run Sen scenario" }).click();
   await page.waitForFunction(() => document.querySelector('[aria-label="Female voice"]')?.getAttribute("aria-pressed") === "true");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.deepEqual(errors, []);
-  console.log("PASS Mark default, two anonymous voice buttons, Heera previews, timed transcript, and persistence");
+  console.log("PASS stale selection recovery, Mark and Heera preview/playback/download, verified voice metadata, timed transcript and persistence");
 } finally {
   await browser.close();
 }
