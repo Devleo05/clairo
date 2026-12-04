@@ -24,7 +24,15 @@ The generator creates `mock_data/inputs/priya_pt_invoice.png`, `aarav_mri_report
 
 The dashboard accepts optional PNG, JPEG, PDF, and text uploads before running a case. Uploaded bytes are validated and processed in memory; the case retains extracted fields and source metadata, not the file bytes. Searchable PDFs work without OCR. Image and scanned-PDF OCR also require the system Tesseract executable; if it is unavailable, extraction is explicitly marked unavailable and routed to human review. CPT candidates require explicit human confirmation before deterministic calculations use them.
 
+Uploads are limited to 10 MB per file. There is no aggregate multipart-size limit, authentication, or persistent encrypted case store. Cases and extracted values are held in process memory and lost on restart; use synthetic inputs only. This is an assessment demo, not a service for real patient data.
+
 Completed cases provide separate downloadable draft PDFs for Insurer1 and Insurer2. Each shows the configured primary/secondary designation, source findings and procedure amounts, missing information, and an explicit draft/not-submitted/not-approved status. These files are synthetic assessment outputs, not claim submissions or coverage decisions.
+
+The patient briefing transcript is grounded in calculation results. No TTS provider, voice, or language is approved/configured (OD-16 remains open), so audio synthesis is disabled by default. The API and dashboard report transcript-only availability unless an approved provider is explicitly injected.
+
+## Demo walkthrough
+
+See [DEMO.md](DEMO.md) for the normal Sen scenario, expected mock calculation values, downloadable PDF checks, transcript-only briefing, and synthetic document intake/HITL path.
 
 ## Running Locally
 
@@ -37,3 +45,14 @@ Completed cases provide separate downloadable draft PDFs for Insurer1 and Insure
    cd frontend && npm run dev
    ```
    Open `http://localhost:3000`.
+
+The backend health endpoint is `http://localhost:8000/health`; interactive API documentation is at `http://localhost:8000/docs`.
+
+## Verification
+
+```bash
+./backend/venv/bin/python backend/run_checks.py
+cd frontend && npx tsc --noEmit
+```
+
+The optional real-Tesseract OCR integration check is skipped when the system executable is unavailable. Check `implementation-status.md` for the latest observed results and `remaining-gaps.md` for known limitations.

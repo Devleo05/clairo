@@ -14,6 +14,14 @@ This summary reflects the current repository code and checks on 2026-12-04. Gene
 - A deterministic structured parser now handles the supplied synthetic MRI, PT invoice, and estimate text. Its typed fields carry source/page/evidence/confidence; estimate mismatches and low-confidence extraction require review, and Priya's suggested CPT mappings remain inferred candidates. This does not yet provide general-purpose clinical extraction or human code confirmation.
 - The dashboard and case API now accept document uploads, retain structured facts and file hashes rather than raw bytes, derive claims from those records, and pause/resume through explicit human review. The case store is still in-memory; uploaded image OCR remains unverified without the system Tesseract executable.
 - Pre-authorization PDF drafts are generated separately for each configured insurer. Actual submission and approval are not performed by the draft endpoint.
-- The dashboard now shows billed → primary → secondary → patient responsibility for both claims, with a semantic table alternative. Browser-level visual review has not been performed.
+- The dashboard shows billed → primary → secondary → patient responsibility for both claims, with a semantic table alternative. A live Chrome review on 2026-12-04 verified the normal run, unknown Priya values, draft labels, transcript, and audio-unavailable state.
 - Audio has an injectable provider interface and transcript-only fallback. No TTS provider, voice, or language is approved/configured, so synthesis is disabled and OD-16 remains open.
 - Priya's diagnosis and PT coverage are not supplied. Her out-of-pocket result must remain undetermined until required data is available.
+
+## Security and deployment limitations
+
+- The API limits each uploaded file to 10 MiB and validates PDF/PNG/JPEG signatures; TXT is accepted by `.txt` suffix. There is no aggregate request size or file-count limit.
+- The app has no authentication, authorization, rate limiting, durable database, or configured encrypted case store. Case state and extracted fields are in process memory and are lost when the server restarts.
+- The API exposes case state without authentication. There is no production application logger in the inspected backend; audit entries contain workflow events and document metadata, not raw file bytes. This is not a security certification.
+- No antivirus/malware scanning is implemented. Use synthetic fixtures only; do not send real patient data.
+- No real insurer submission/approval, general clinical extraction, production TTS, or OCR execution with the Tesseract binary was verified.

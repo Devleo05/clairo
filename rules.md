@@ -24,7 +24,7 @@ These rules coordinate the work described in `sequence.md`. Read them together w
 - Unless the user explicitly says to wait for merge, continue immediately on the next named branch stacked from the previous feature branch, with the new PR targeting that previous feature branch. Record the dependency in the PR description and status log. Never silently retarget or merge a predecessor PR.
 - Use the branch name listed in `sequence.md`; never create extra branches for small fixes inside a prompt.
 - Never commit or push directly to `main`.
-- After a prompt's changes and verification pass, make a semantic commit, push that feature branch, and raise its PR targeting `main`. Keep the PR description scoped to that prompt.
+- After a prompt's changes and verification pass, make a semantic commit, push that feature branch, and raise its PR. Target `main` only when the user asks for it; otherwise target the immediately preceding feature branch in the stack. Keep the PR description scoped to that prompt.
 - Do not create extra branches or PRs for small fixes inside the current prompt. Fix them on that prompt's branch and rerun its checks.
 - If the CLI or connected GitHub account cannot create/push a PR, report the exact blocker and leave the branch/commit ready; do not claim a PR exists.
 - State the Git action as **CONTINUE WORKING**, **COMMIT NOW**, **PUSH NOW**, or **CREATE PR** when giving implementation status.
