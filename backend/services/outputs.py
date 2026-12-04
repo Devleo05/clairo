@@ -211,23 +211,26 @@ def build_audio_briefing_transcript(
     def explain(patient: str, service: str, calculation: dict) -> str:
         order = (payer_orders or {}).get(f"{patient} Sen", {})
         status = calculation.get("status")
-        lines = [f"{patient}'s {service} bill is {amount(calculation.get('billed_paise'))}."]
+        billed = amount(calculation.get("billed_paise"))
+        lines = [f"{patient}'s {service} bill is {billed}." if patient == "Aarav"
+                 else f"For Priya, the {service} bill is {billed}."]
         for role in ("primary", "secondary"):
             payer = calculation.get(role, {})
             name = payer.get("insurer") or (order.get(role) or {}).get("insurer")
             payment = payer.get("payment_paise") if status in determined else None
             if name:
-                lines.append(f"{name} is {patient}'s {role} insurer.")
+                responsibility = "looks at the bill first" if role == "primary" else "reviews what is left"
+                lines.append(f"{name} is {patient}'s {role} insurer and {responsibility}.")
                 if type(payment) is int:
-                    lines.append(f"Its {status} contribution is {amount(payment)}.")
-                else:
-                    lines.append("Its contribution cannot be determined.")
+                    lines.append(f"We {('estimate' if status == 'estimated' else 'can confirm')} its share at {amount(payment)}.")
+        if status not in determined:
+            lines.append(f"We do not have enough information to say how much either plan would pay for {patient}.")
         oop = calculation.get("patient_responsibility_paise") if status in determined else None
         if type(oop) is int:
             lines.append(f"{patient}'s {status} out-of-pocket cost is {amount(oop)}.")
         else:
             lines.append(f"{patient}'s out-of-pocket cost cannot be determined.")
-            friendly_fields = {"icd10": "a documented ICD-10 diagnosis", "pt_treatment_coverage": "physical therapy coverage"}
+            friendly_fields = {"icd10": "a written diagnosis from the clinic", "pt_treatment_coverage": "physical therapy coverage"}
             missing = [friendly_fields.get(item, item.replace("_", " ").replace(":", " for "))
                        for item in calculation.get("missing_fields", [])]
             if missing:
@@ -237,14 +240,14 @@ def build_audio_briefing_transcript(
     if preauth is None:
         preauth_summary = "Pre-authorization letters are drafts."
     elif preauth:
-        preauth_summary = "Mock pre-authorization status. " + ". ".join(
+        preauth_summary = "For the surgery paperwork, here is the mock pre-authorization status. " + ". ".join(
             f"{item['insurer']}: {item['status'].replace('_', ' ')}" for item in preauth
         ) + "."
     else:
         preauth_summary = "No pre-authorization draft is available for this run."
 
     lines = [
-        "Hello Aarav and Priya. These are estimates from fictional insurance policies.",
+        "Hello Aarav and Priya. Let us go through your two bills. These estimates use fictional plans and do not guarantee payment.",
         explain("Aarav", "surgery", aarav_calc),
         explain("Priya", "physical therapy", priya_calc),
     ]
@@ -273,6 +276,14 @@ class SynthesizedAudio:
     content: bytes
     mime_type: str
     file_extension: str
+    provider: str | None = None
+    voice: str | None = None
+    voice_id: str | None = None
+    cues: tuple[tuple[float, str], ...] = ()
+
+
+class SpeechUnavailable(RuntimeError):
+    """An expected synthesis failure with a patient-safe public message."""
 
 
 class TextToSpeechProvider(Protocol):
@@ -288,6 +299,8 @@ def build_audio_briefing_response(
     preauth: Optional[List[Dict[str, Any]]] = None,
     payer_orders: Optional[Dict[str, Dict[str, Any]]] = None,
     household: Optional[Dict[str, Any]] = None,
+    fallback_provider: TextToSpeechProvider | None = None,
+    fallback_reason: str | None = None,
 ) -> Dict[str, Any]:
     """Keep the transcript usable if the local speech engine cannot produce audio."""
     transcript = build_audio_briefing_transcript(aarav_calc, priya_calc, preauth, payer_orders, household)
@@ -295,20 +308,32 @@ def build_audio_briefing_response(
         "transcript": transcript, "transcript_available": bool(transcript),
         "audio_available": False, "audio_mime_type": None, "audio_format": None,
         "audio_data": None, "audio_encoding": None,
+        "audio_provider": None, "audio_voice": None, "audio_voice_id": None, "audio_cues": [],
+        "audio_fallback": False, "audio_fallback_reason": None,
         "audio_reason": "Local speech is disabled. Enable it on a supported Windows backend.",
     }
-    if provider is None:
-        return fallback
-    try:
-        audio = provider.synthesize(transcript)
-        extension = audio.file_extension.lower().lstrip(".")
-        if (not audio.content or not audio.mime_type.startswith("audio/")
-                or not audio.mime_type.partition("/")[2].strip() or not extension.isalnum()):
-            raise ValueError("Invalid audio metadata")
-    except Exception:
-        return {**fallback, "audio_reason": "Local speech could not generate audio. The transcript is available."}
-    return {
-        **fallback, "audio_available": True, "audio_mime_type": audio.mime_type,
-        "audio_format": extension, "audio_data": audio.content,
-        "audio_encoding": "base64", "audio_reason": None,
-    }
+    reason = fallback_reason
+    for engine, is_secondary in ((provider, False), (fallback_provider, True)):
+        if engine is None:
+            continue
+        try:
+            audio = engine.synthesize(transcript)
+            extension = audio.file_extension.lower().lstrip(".")
+            if (not audio.content or not audio.mime_type.startswith("audio/")
+                    or not audio.mime_type.partition("/")[2].strip() or not extension.isalnum()):
+                raise ValueError("Invalid audio metadata")
+        except Exception as exc:
+            if not is_secondary:
+                reason = str(exc) if isinstance(exc, SpeechUnavailable) else "Speech could not generate audio."
+            continue
+        return {
+            **fallback, "audio_available": True, "audio_mime_type": audio.mime_type,
+            "audio_format": extension, "audio_data": audio.content,
+            "audio_encoding": "base64", "audio_reason": None,
+            "audio_provider": audio.provider, "audio_voice": audio.voice, "audio_voice_id": audio.voice_id,
+            "audio_cues": [{"start": start, "text": text} for start, text in audio.cues],
+            "audio_fallback": is_secondary, "audio_fallback_reason": reason if is_secondary else None,
+        }
+    if reason:
+        fallback["audio_reason"] = f"{reason} The transcript is available."
+    return fallback

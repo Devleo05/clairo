@@ -17,7 +17,7 @@ page.on("pageerror", (error) => errors.push(error.message));
 
 async function generateBriefing() {
   const [response] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith("/audio")),
+    page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/audio")),
     page.getByRole("button", { name: "Generate Patient Briefing" }).click(),
   ]);
   assert.equal(response.status(), 200);
@@ -32,7 +32,11 @@ try {
   assert.match(briefing.transcript, /₹3,52,000.*₹68,600.*₹29,400/);
   assert.match(briefing.transcript, /Priya's out-of-pocket cost cannot be determined/);
   assert.match(briefing.transcript, /Household out-of-pocket cost cannot be determined/);
-  await page.getByText(briefing.transcript, { exact: true }).waitFor();
+  const transcript = page.locator(".transcript p");
+  assert.equal(await transcript.isVisible(), false);
+  await page.getByText("Transcript", { exact: true }).click();
+  await transcript.waitFor();
+  assert.equal((await transcript.innerText()).replace(/\s+/g, " "), briefing.transcript);
 
   const buttons = page.getByRole("group", { name: "Briefing playback" });
   if (fallback) {
@@ -43,6 +47,12 @@ try {
   } else {
     assert.equal(briefing.audio_available, true);
     assert.equal(briefing.audio_mime_type, "audio/wav");
+    assert.ok(briefing.audio_provider && briefing.audio_voice_id && briefing.audio_voice);
+    assert.doesNotMatch(await page.locator(".audio-panel").innerText(), /Microsoft Mark|Microsoft Heera/);
+    if (briefing.audio_fallback) {
+      assert.ok(briefing.audio_fallback_reason);
+      await page.getByText(/Offline fallback/).waitFor();
+    }
     const decoded = Buffer.from(briefing.audio_data, "base64");
     if (process.env.DUCO_AUDIO_ARTIFACT_DIR) {
       await writeFile(join(process.env.DUCO_AUDIO_ARTIFACT_DIR, `${channel}-briefing.wav`), decoded);
@@ -79,8 +89,25 @@ try {
     await buttons.getByRole("button", { name: "Pause" }).click();
     await page.waitForFunction(() => document.querySelector("audio").paused);
     assert.ok(await audio.evaluate((media) => media.currentTime) >= played);
-    await buttons.getByRole("button", { name: "Stop" }).click();
-    assert.equal(await audio.evaluate((media) => media.currentTime), 0);
+    const seek = page.getByRole("slider", { name: "Seek briefing" });
+    await seek.focus();
+    await page.keyboard.press("Home");
+    await page.waitForFunction(() => document.querySelector("audio").currentTime < 0.1);
+    const options = page.getByRole("group", { name: "Briefing volume and download" });
+    await options.getByRole("button", {name:"Mute", exact:true}).click();
+    await page.waitForFunction(() => document.querySelector("audio").muted);
+    await options.getByRole("button", {name:"Unmute", exact:true}).click();
+    await page.waitForFunction(() => !document.querySelector("audio").muted);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      options.getByRole("link", { name: "Download briefing audio" }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), "duco-patient-briefing.wav");
+    assert.equal(await download.failure(), null);
+    assert.equal(await buttons.getByRole("button", { name: "Stop", exact: true }).count(), 0);
+    await seek.focus();
+    await page.keyboard.press("End");
+    assert.ok(await audio.evaluate((media) => media.currentTime) > 10);
     await buttons.getByRole("button", { name: "Replay" }).click();
     await page.waitForFunction(() => {
       const media = document.querySelector("audio");
@@ -95,7 +122,7 @@ try {
     assert.match(updated.transcript, /Insurer2: pending/);
     assert.notEqual(updated.audio_data, briefing.audio_data);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-    console.log(`PASS ${channel} played non-silent synthesized WAV and verified pause, stop, replay, and invalidation`);
+    console.log(`PASS ${channel} played non-silent synthesized WAV and verified pause, seek, replay, and invalidation`);
   }
   assert.deepEqual(errors, []);
 } finally {

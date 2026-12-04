@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.cases import _CASES
 from backend.main import app
-from backend.services.local_speech import WindowsSpeechProvider, spoken_text
+from backend.services.local_speech import WindowsSpeechProvider, speech_sections, spoken_text
 from backend.services.outputs import SynthesizedAudio, build_audio_briefing_response
 
 
@@ -22,6 +22,20 @@ def test_spoken_inr_uses_indian_units_paise_and_insurer_names():
     assert spoken_text("₹0, ₹1,00,00,000.05 and ICD-10") == (
         "zero rupees, one crore rupees and five paise and I C D ten"
     )
+
+
+def test_spoken_briefing_uses_topic_pauses_without_splitting_amounts():
+    spoken = speech_sections(
+        "Hello. Aarav's surgery bill is ₹4,50,000. For Priya, the bill is ₹1.05. "
+        "Household billed expenses total ₹4,50,001.05. Next, review the report."
+    )
+    assert spoken.splitlines() == [
+        "Hello.",
+        "Aarav's surgery bill is four lakh fifty thousand rupees.",
+        "For Priya, the bill is one rupee and five paise.",
+        "Household billed expenses total four lakh fifty thousand one rupees and five paise.",
+        "Next, review the report.",
+    ]
 
 
 def test_local_speech_timeout_and_invalid_output_keep_transcript():
@@ -85,6 +99,8 @@ def test_released_briefing_narrates_current_policy_order_status_and_unknown_tota
             "₹3,52,000", "₹68,600", "₹29,400",
             "Priya's out-of-pocket cost cannot be determined", "Household out-of-pocket cost cannot be determined",
             "Insurer2: clarification required", "address its requested changes",
+            "do not guarantee payment", "looks at the bill first", "reviews what is left",
+            "a written diagnosis from the clinic",
         ):
             assert phrase in transcript
     finally:

@@ -1,12 +1,12 @@
 # DuCO-Agent Revised Working Rules
 
-These rules coordinate the work described in `sequence.md`. Read them together with `context.md` and all five `context-part-*.md` files.
+Read these rules with the [architecture](docs/ARCHITECTURE.md) and [implementation and assignment record](docs/IMPLEMENTATION.md).
 
 ## Source of truth
 
 1. Follow the user's latest explicit request for the current task.
-2. Treat `context.md` as the index and `context-part-01.md` through `context-part-05.md` as the full project specification.
-3. Treat code, command output, and `implementation-status.md` as evidence of what exists. A planned feature is not complete until implemented and verified.
+2. Use the assignment record and traceability matrix in [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md).
+3. Treat code, command output, and `docs/IMPLEMENTATION.md` as evidence of what exists. A planned feature is not complete until implemented and verified.
 4. Use the supplied assignment screenshots for the scenario facts, required inputs, assessment rubric, and Git workflow. Do not treat screenshots as permission to invent facts outside the assignment.
 
 ## Facts and data handling
@@ -22,7 +22,7 @@ These rules coordinate the work described in `sequence.md`. Read them together w
 - Treat each numbered prompt as one independently reviewable feature/milestone with its own feature branch and PR. Do not combine multiple prompts into one implementation batch or open several PRs at once.
 - Finish one prompt, verify it, commit it, push it, and open its PR before starting the next prompt. Do not batch several prompts into one PR.
 - Unless the user explicitly says to wait for merge, continue immediately on the next named branch stacked from the previous feature branch, with the new PR targeting that previous feature branch. Record the dependency in the PR description and status log. Never silently retarget or merge a predecessor PR.
-- Use the branch name listed in `sequence.md`; never create extra branches for small fixes inside a prompt.
+- Use the designated branch name; never create extra branches for small fixes inside a prompt.
 - Never commit or push directly to `main`.
 - After a prompt's changes and verification pass, make a semantic commit, push that feature branch, and raise its PR. Target `main` only when the user asks for it; otherwise target the immediately preceding feature branch in the stack. Keep the PR description scoped to that prompt.
 - Do not create extra branches or PRs for small fixes inside the current prompt. Fix them on that prompt's branch and rerun its checks.
@@ -31,11 +31,11 @@ These rules coordinate the work described in `sequence.md`. Read them together w
 
 ## Prompt-by-prompt execution
 
-1. Execute numbered prompts from `sequence.md` in order, one feature at a time. Complete and open the current feature's PR before beginning the next; follow the user's explicit merge/stacking instruction.
+1. Execute approved milestones in order, one feature at a time. Complete and open the current feature's PR before beginning the next; follow the user's explicit merge/stacking instruction.
 2. Before editing, inspect the current branch, worktree, relevant code, and applicable `AGENTS.md` files. Preserve existing work.
 3. Add or update focused tests for the behavior changed by that prompt.
 4. Run that prompt's verification commands before moving to the next prompt. If any check fails, stop the sequence, fix the failure within the current prompt's scope, and rerun its checks.
-5. Report the command and result. Update `implementation-status.md` and `remaining-gaps.md` only with observed evidence.
+5. Report the command and result. Update `docs/IMPLEMENTATION.md` only with observed evidence.
 6. Do not claim OCR, TTS, API startup, or browser behavior was verified unless that specific path was exercised. Report unavailable system tools such as Tesseract explicitly.
 
 ## Test runner
