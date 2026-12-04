@@ -8,6 +8,8 @@ def apply_bp(amount_paise: int, bp: int, rounding: str = ROUND_HALF_UP) -> int:
     """Multiply an integer paise amount by basis points (10000 bp = 100%)."""
     if amount_paise < 0 or bp < 0:
         raise ValueError("amount_paise and bp must be non-negative")
+    if rounding == ROUND_HALF_UP:
+        return (amount_paise * bp + 5_000) // 10_000
     result = (Decimal(amount_paise) * Decimal(bp) / Decimal(10000)).quantize(
         Decimal("1"), rounding=rounding
     )

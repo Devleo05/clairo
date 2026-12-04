@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 import uuid
 
 from backend.models.state import AuditEvent, CaseState, HumanCheckpoint, PlanStep, ValidationResult
-from backend.services.calculation import calculate_claim
+from backend.services.calculation import ClaimLine, calculate_line_claim, undetermined
 from backend.services.cob import evaluate_cob_rules
 from backend.services.extraction import validate_cpt_code
 from backend.services.insurers import InsurerClient, InsurerError
@@ -470,47 +470,19 @@ def _calculate_verified_claim(claim: dict, primary: dict, secondary: dict) -> di
     if claim["kind"] == "surgery" and not claim.get("diagnoses"):
         missing.append("clinical_findings")
     if claim["kind"] == "physical_therapy":
-        if not claim.get("diagnoses") and "icd10" not in missing:
+        if not any(isinstance(item, dict) and item.get("icd10") for item in claim.get("diagnoses", [])) and "icd10" not in missing:
             missing.append("icd10")
         if not cpts and "pt_treatment_coverage" not in missing:
             missing.append("pt_treatment_coverage")
 
-    excluded_codes = set()
-    if not missing:
-        contribution = secondary["cob_rules"]["secondary_contribution"]
-        if contribution.get("method") not in {"standard_on_remaining_balance", "no_secondary_benefit"}:
-            missing.append("supported_secondary_contribution_method")
-        elif contribution["method"] == "standard_on_remaining_balance" and (
-            any(contribution.get(term) is not True for term in (
-                "applies_own_deductible", "applies_own_coinsurance", "applies_own_copay"
-            ))
-            or contribution.get("cap") != "min(own_benefit, remaining_eligible_after_primary)"
-            or secondary["cob_rules"]["restrictions"].get("secondary_excludes_copay_already_paid_by_member") is not False
-        ):
-            missing.append("supported_secondary_contribution_terms")
-        for cpt in cpts:
-            primary_covered = primary["treatment_coverage"].get(cpt, {}).get("covered")
-            secondary_covered = secondary["treatment_coverage"].get(cpt, {}).get("covered")
-            if primary_covered is None:
-                missing.append(f"primary_coverage:{cpt}")
-            if secondary_covered is None:
-                missing.append(f"secondary_coverage:{cpt}")
-            if primary_covered is False and secondary_covered is False:
-                excluded_codes.add(cpt)
-            elif {primary_covered, secondary_covered} == {False, True}:
-                missing.append(f"payer_specific_exclusion_allocation:{cpt}")
-        if primary["exclusions"] or secondary["exclusions"]:
-            missing.append("configured_exclusion_evaluation")
-
     if missing:
-        return {
-            "claim_id": claim["claim_id"], "currency": "INR", "money_unit": "paise",
-            "billed_paise": billed, "status": "cannot_determine",
-            "missing_fields": missing, "invariants_passed": True,
-        }
-    excluded_paise = sum(item["amount_rupees"] * 100 for item in claim.get("line_items", [])
-                         if item["code"] in excluded_codes)
-    return calculate_claim(
-        claim["claim_id"], billed, primary, secondary, excluded_paise=excluded_paise,
-        required_cpts=[cpt for cpt in cpts if cpt not in excluded_codes],
+        return undetermined(claim["claim_id"], billed, missing)
+    items = claim.get("line_items", [])
+    if (set(cpts) != {item["code"] for item in items}
+            or any(type(item.get("amount_rupees")) is not int for item in items)):
+        return undetermined(claim["claim_id"], billed, ["verified_claim_lines"], valid=False)
+    return calculate_line_claim(
+        claim["claim_id"], billed,
+        [ClaimLine(str(index), item["code"], item["amount_rupees"] * 100) for index, item in enumerate(items)],
+        primary, secondary,
     )

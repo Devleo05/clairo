@@ -86,7 +86,7 @@ def test_conflicting_rules_block_and_reversed_rules_drive_outputs():
             assert state["preauth"][0]["insurer"] == "Insurer1"
 
 
-def test_shared_exclusion_reduces_eligible_amount_and_asymmetry_remains_unknown():
+def test_shared_and_payer_specific_exclusions_reconcile_in_case_api():
     load = mock_insurers._load_insurer_policy
 
     def override(insurer, shared):
@@ -106,9 +106,12 @@ def test_shared_exclusion_reduces_eligible_amount_and_asymmetry_remains_unknown(
                 assert result["excluded_paise"] == 35_000_000
                 assert result["primary"]["payment_paise"] + result["secondary"]["payment_paise"] <= 10_000_000
             else:
-                assert result["status"] == "cannot_determine"
-                assert "patient_responsibility_paise" not in result
-                assert not state["preauth"]
+                assert result["status"] == "estimated"
+                assert result["primary"]["payment_paise"] == 7_200_000
+                assert result["secondary"]["payment_paise"] == 26_460_000
+                assert result["patient_responsibility_paise"] == 11_340_000
+                acl = next(line for line in result["line_items"] if line["cpt"] == "29888")
+                assert acl["primary_payment_paise"] == 0 and acl["secondary_payment_paise"] > 0
 
 
 def test_mock_preauth_is_explicit_idempotent_and_polled_per_insurer():
