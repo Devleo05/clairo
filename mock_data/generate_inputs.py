@@ -233,8 +233,8 @@ def _draw_document(
         image.save(output, format="PNG", optimize=True)
 
 
-def generate_invoice() -> Path:
-    output = INPUTS / "priya_pt_invoice.png"
+def generate_invoice(output_dir: Path = INPUTS) -> Path:
+    output = output_dir / "priya_pt_invoice.png"
     _draw_document(
         output,
         "PHYSICAL THERAPY INVOICE",
@@ -245,8 +245,8 @@ def generate_invoice() -> Path:
     return output
 
 
-def generate_estimate() -> Path:
-    output = INPUTS / "surgeon_estimate.jpg"
+def generate_estimate(output_dir: Path = INPUTS) -> Path:
+    output = output_dir / "surgeon_estimate.jpg"
     _draw_document(
         output,
         "SURGEON'S PROCEDURE ESTIMATE",
@@ -257,8 +257,8 @@ def generate_estimate() -> Path:
     return output
 
 
-def generate_mri_report() -> Path:
-    output = INPUTS / "aarav_mri_report.pdf"
+def generate_mri_report(output_dir: Path = INPUTS) -> Path:
+    output = output_dir / "aarav_mri_report.pdf"
     document = fitz.open()
     page = document.new_page(width=595, height=842)
     font_path = _font_path("regular")
@@ -278,9 +278,17 @@ def generate_mri_report() -> Path:
     return output
 
 
+def generate_documents(output_dir: Path) -> list[Path]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    return [
+        generate_invoice(output_dir),
+        generate_mri_report(output_dir),
+        generate_estimate(output_dir),
+    ]
+
+
 def main() -> None:
-    INPUTS.mkdir(parents=True, exist_ok=True)
-    generated = [generate_invoice(), generate_mri_report(), generate_estimate()]
+    generated = generate_documents(INPUTS)
     for path in generated:
         print("Generated {} ({} bytes)".format(path.relative_to(ROOT.parent), path.stat().st_size))
 

@@ -53,6 +53,7 @@ class CaseState(BaseModel):
     status: str = "running"  # running | awaiting_human | blocked | completed | failed
     current_node: str = "intake"
     user_query: str = ""
+    query_intents: List[str] = Field(default_factory=list)
     plan: List[PlanStep] = Field(default_factory=list)
     claims: List[Dict[str, Any]] = Field(default_factory=list)
     documents: List[Dict[str, Any]] = Field(default_factory=list)

@@ -5,12 +5,14 @@ from __future__ import annotations
 import base64
 from typing import Any, Dict, Optional
 import uuid
+
+import fitz
 from pathlib import Path
 
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
-from backend.agents.orchestrator import run_case_workflow
+from backend.agents.orchestrator import run_case_workflow, valid_document_resolution
 from backend.models.state import AuditEvent, CaseState
 from backend.services.outputs import build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
 from backend.services.document_structuring import structure_document
@@ -19,6 +21,9 @@ from backend.services.extraction import extract_document_text, validate_upload
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 
 _CASES: Dict[str, CaseState] = {}
+MAX_FILES = 4
+MAX_TOTAL_BYTES = 25 * 1024 * 1024
+MAX_PDF_PAGES = 20
 
 
 class CreateCaseRequest(BaseModel):
@@ -47,12 +52,27 @@ async def upload_documents(case_id: str, files: list[UploadFile] = File(...)):
 
     state = _CASES[case_id]
     added = []
+    records = []
+    total_bytes = 0
+    if len(files) > MAX_FILES:
+        raise HTTPException(status_code=413, detail="Upload at most four files")
     for uploaded in files:
         filename = Path(uploaded.filename or "upload").name
         content = await uploaded.read(10 * 1024 * 1024 + 1)
+        total_bytes += len(content)
+        if total_bytes > MAX_TOTAL_BYTES:
+            raise HTTPException(status_code=413, detail="Combined upload exceeds 25 MiB")
         try:
             mime_type, sha256 = validate_upload(filename, content)
-        except ValueError as exc:
+            if mime_type == "application/pdf":
+                with fitz.open(stream=content, filetype="pdf") as pdf:
+                    if pdf.needs_pass or not 1 <= len(pdf) <= MAX_PDF_PAGES:
+                        raise ValueError("PDF must be unlocked and contain 1 to 20 pages")
+            if mime_type == "text/plain":
+                transcript = content.decode("utf-8-sig").strip()
+                if not transcript or "\x00" in transcript:
+                    raise ValueError("Expected a nonempty UTF-8 transcript")
+        except (ValueError, fitz.FileDataError) as exc:
             raise HTTPException(status_code=400, detail="{}: {}".format(filename, exc)) from exc
 
         extracted = extract_document_text(filename, content)
@@ -62,13 +82,13 @@ async def upload_documents(case_id: str, files: list[UploadFile] = File(...)):
             "mime_type": mime_type,
             "sha256": sha256,
         }
-        state.documents = [doc for doc in state.documents if doc.get("source_filename") != filename]
-        state.documents.append(record)
-        state.audit.append(AuditEvent(
-            node="document_intake",
-            event_type="validation",
-            details="Validated and structured {} ({}, {})".format(filename, mime_type, extracted["status"]),
-        ))
+        if mime_type == "text/plain":
+            record["document_type"] = "user_query"
+            record["review_required"] = False
+            record["transcript"] = transcript
+        if record["document_type"] == "unknown":
+            raise HTTPException(status_code=400, detail="Unrecognized document type")
+        records.append(record)
         added.append({
             "source_filename": filename,
             "document_type": structured["document_type"],
@@ -76,7 +96,23 @@ async def upload_documents(case_id: str, files: list[UploadFile] = File(...)):
             "review_required": structured["review_required"],
         })
 
-    _CASES[case_id] = state
+    existing = {doc["source_filename"]: doc for doc in state.documents}
+    combined = {**existing, **{record["source_filename"]: record for record in records}}
+    if len(combined) > MAX_FILES:
+        raise HTTPException(status_code=413, detail="A case accepts at most four files")
+    types = [doc["document_type"] for doc in combined.values()]
+    if len(types) != len(set(types)) or len({record["source_filename"] for record in records}) != len(records):
+        raise HTTPException(status_code=400, detail="Provide one file per document type")
+    if any(existing.get(record["source_filename"], {}).get("sha256") != record["sha256"] for record in records):
+        state = CaseState(
+            case_id=case_id, run_id=str(uuid.uuid4()), user_query=state.user_query,
+            documents=list(combined.values()), audit=state.audit,
+        )
+        state.audit.append(AuditEvent(
+            node="document_intake", event_type="validation",
+            details="Accepted document upload and reset reviews and outputs for the new evidence",
+        ))
+        _CASES[case_id] = state
     return {"case_id": case_id, "documents": added}
 
 
@@ -111,6 +147,10 @@ def resolve_checkpoint(case_id: str, checkpoint_id: str, req: ResolveCheckpointR
     state = _CASES[case_id]
     for cp in state.human_checkpoints:
         if cp.checkpoint_id == checkpoint_id:
+            if cp.status != "open":
+                raise HTTPException(status_code=409, detail="Checkpoint is already resolved")
+            if not valid_document_resolution(state, cp, req.resolution):
+                raise HTTPException(status_code=422, detail="Resolution does not match the checkpoint evidence")
             cp.status = "resolved"
             cp.resolution = req.resolution
             state.status = "running"

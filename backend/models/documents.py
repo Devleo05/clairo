@@ -55,6 +55,8 @@ class StructuredDocument(BaseModel):
     diagnoses: List[EvidenceField[str]] = Field(default_factory=list)
     findings: List[EvidenceField[str]] = Field(default_factory=list)
     service_description: EvidenceField[str]
+    service_dates: List[EvidenceField[str]] = Field(default_factory=list)
+    invoice_notes: List[EvidenceField[str]] = Field(default_factory=list)
     line_items: List[StructuredLineItem] = Field(default_factory=list)
     stated_total_rupees: EvidenceField[int]
     candidate_codes: List[CodeCandidate] = Field(default_factory=list)

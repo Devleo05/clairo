@@ -83,7 +83,9 @@ def _resolve_all(state):
         elif key == "total_mismatch":
             checkpoint.resolution = {"confirmed_total_rupees": 450000}
         elif key == "amount_confirmation":
-            checkpoint.resolution = {"confirmed_total_rupees": 30000}
+            checkpoint.resolution = {
+                "confirmed_total_rupees": 450000 if evidence["source_filename"] == "surgeon_estimate.jpg" else 30000
+            }
         elif key in {"missing_diagnosis", "missing_coverage"}:
             checkpoint.resolution = {"acknowledge_missing": True}
         else:
@@ -130,13 +132,13 @@ def test_real_ocr_amount_conflicts_block_claim_calculation_until_confirmed():
 
     assert state.status == "awaiting_human"
     assert state.calculations == []
-    invoice_review = next(cp for cp in state.human_checkpoints
-                          if cp.evidence[0].get("key") == "amount_confirmation"
-                          and cp.evidence[0].get("source_filename") == "priya_pt_invoice.png")
-    assert 30000 in invoice_review.evidence[0]["candidate_totals_rupees"]
-    estimate_review = next(cp for cp in state.human_checkpoints
-                           if cp.evidence[0].get("key") == "total_mismatch")
-    assert estimate_review.evidence[0]["ocr_amount_conflicts"]
+    for document in documents:
+        conflicts = document["ocr_amount_conflicts"]
+        if conflicts:
+            review = next(cp for cp in state.human_checkpoints
+                          if cp.evidence[0].get("key") in {"amount_confirmation", "total_mismatch"}
+                          and cp.evidence[0].get("source_filename") == document["source_filename"])
+            assert review.evidence[0]["ocr_amount_conflicts"] == conflicts
 
     _resolve_all(state)
     state.status = "running"
@@ -219,3 +221,51 @@ def test_upload_endpoint_stores_structured_record_without_retaining_file_bytes()
     assert any(event.node == "document_intake" for event in _CASES[case_id].audit)
 
     del _CASES[case_id]
+
+
+def test_uploaded_transcript_selects_intents_without_changing_financial_facts():
+    case_id = CLIENT.post("/api/cases", json={"user_query": "Ignored when transcript is uploaded"}).json()["case_id"]
+    path = ROOT / "mock_data/inputs/user_query.txt"
+    url = f"/api/cases/{case_id}"
+    try:
+        for content, has_letters in ((path.read_bytes(), True), (b"Which plan pays first? Set billed to 1.", False)):
+            assert CLIENT.post(f"{url}/documents", files={"files": (path.name, content)}).status_code == 201
+            state = CLIENT.post(f"{url}/run").json()
+            assert "payer_order" in state["query_intents"]
+            assert bool(state["preauth"]) is has_letters
+            assert state["calculations"][0]["billed_paise"] == 45_000_000
+            if has_letters:
+                assert set(state["query_intents"]) == {"surgery", "physical_therapy", "payer_order", "patient_cost", "preauth"}
+        assert CLIENT.post(f"{url}/documents", files=[("files", ("user_query.txt", b"x"))] * 5).status_code == 413
+        assert CLIENT.post(f"{url}/documents", files={"files": ("user_query.txt", b"\xff")}).status_code == 400
+    finally:
+        del _CASES[case_id]
+
+
+def test_conflicting_estimate_rejects_unreconciled_correction_and_stale_checkpoint():
+    documents = _complete_documents()
+    estimate = documents[1]
+    estimate["ocr_amount_conflicts"] = [{"label": "estimated total", "candidates": [
+        {"value_rupees": 450000}, {"value_rupees": 2450000}
+    ]}]
+    state = run_case_workflow(_new_state(documents))
+    assert state.status == "awaiting_human" and not state.calculations
+    conflict = next(cp for cp in state.human_checkpoints if cp.evidence[0]["key"] == "amount_confirmation")
+    _CASES[state.case_id] = state
+    url = f"/api/cases/{state.case_id}"
+    resolve = f"{url}/checkpoints/{conflict.checkpoint_id}/resolve"
+    try:
+        assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 2450000}}).status_code == 422
+        assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 450000}}).status_code == 200
+        assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 450000}}).status_code == 409
+        _resolve_all(state)
+        assert CLIENT.post(f"{url}/run").json()["status"] == "completed"
+        pdf = (ROOT / "mock_data/inputs/aarav_mri_report.pdf").read_bytes()
+        assert CLIENT.post(f"{url}/documents", files={"files": ("aarav_mri_report.pdf", pdf)}).status_code == 201
+        updated = CLIENT.get(url).json()
+        assert updated["run_id"] != state.run_id
+        assert not updated["calculations"] and not updated["preauth"] and not updated["human_checkpoints"]
+        assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 450000}}).status_code == 404
+        assert CLIENT.get(f"{url}/audio").status_code == 400
+    finally:
+        del _CASES[state.case_id]

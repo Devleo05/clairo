@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List
+import re
 
 
 def claims_from_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -67,3 +68,15 @@ def claims_from_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any
             "provenance": "structured_documents",
         })
     return claims
+
+
+def parse_query_intents(query: str) -> list[str]:
+    """Identify supported requests without using the transcript as claim evidence."""
+    patterns = {
+        "surgery": r"knee|surg\w*|operat\w*",
+        "physical_therapy": r"physical therapy|\bPT\b",
+        "payer_order": r"pays? first|primary|secondary",
+        "patient_cost": r"out of (?:our |my |your )?(?:own )?pocket|\bOOP\b",
+        "preauth": r"pre[ -]?auth\w*",
+    }
+    return [intent for intent, pattern in patterns.items() if re.search(pattern, query, re.IGNORECASE)]

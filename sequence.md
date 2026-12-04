@@ -205,3 +205,7 @@ Run the full backend check runner, frontend type check, and a backend smoke chec
 - `cd frontend && npx tsc --noEmit` — exits successfully.
 - Start the backend and verify `/health` and `/docs` respond; perform the documented browser demo only if the browser environment is available.
 - Confirm docs distinguish implemented, tested, and still-open work. Then commit, push, and open the Prompt 9 PR targeting `feature/audio-briefing`; stop after reporting the PR link.
+
+## Approved continuation
+
+Milestones A–F, their acceptance criteria, and the current progress tracker are in [PLAN.md](PLAN.md). Use one named feature branch and PR per milestone. Branch from updated main only after the preceding PR has received human review, merge approval, and has merged. Do not merge or submit unattended.
