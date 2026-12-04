@@ -31,6 +31,14 @@ def claims_from_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any
                 if (line.get("cpt_code") or {}).get("value")
             ],
             "diagnoses": [field.get("value") for field in (mri or {}).get("findings", [])],
+            "line_items": [
+                {
+                    "code": (line.get("cpt_code") or {}).get("value"),
+                    "description": (line.get("description") or {}).get("value"),
+                    "amount_rupees": (line.get("amount_rupees") or {}).get("value"),
+                }
+                for line in lines
+            ],
             "missing_fields": [] if mri and mri.get("findings") else ["clinical_findings"],
             "source_documents": [estimate.get("source_filename")]
             + ([mri.get("source_filename")] if mri else []),

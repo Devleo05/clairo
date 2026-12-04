@@ -24,6 +24,8 @@ The generator creates `mock_data/inputs/priya_pt_invoice.png`, `aarav_mri_report
 
 The dashboard accepts optional PNG, JPEG, PDF, and text uploads before running a case. Uploaded bytes are validated and processed in memory; the case retains extracted fields and source metadata, not the file bytes. Searchable PDFs work without OCR. Image and scanned-PDF OCR also require the system Tesseract executable; if it is unavailable, extraction is explicitly marked unavailable and routed to human review. CPT candidates require explicit human confirmation before deterministic calculations use them.
 
+Completed cases provide separate downloadable draft PDFs for Insurer1 and Insurer2. Each shows the configured primary/secondary designation, source findings and procedure amounts, missing information, and an explicit draft/not-submitted/not-approved status. These files are synthetic assessment outputs, not claim submissions or coverage decisions.
+
 ## Running Locally
 
 1. **Backend** (from the repository root):

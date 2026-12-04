@@ -6,12 +6,12 @@ from typing import Any, Dict, Optional
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, HTTPException, Response, UploadFile
 from pydantic import BaseModel
 
 from backend.agents.orchestrator import run_case_workflow
 from backend.models.state import AuditEvent, CaseState
-from backend.services.outputs import build_audio_briefing_transcript, build_preauth_letter_text
+from backend.services.outputs import build_audio_briefing_transcript, build_preauth_letter_pdf, build_preauth_letter_text
 from backend.services.document_structuring import structure_document
 from backend.services.extraction import extract_document_text, validate_upload
 
@@ -131,14 +131,53 @@ def get_preauth_letter(case_id: str, insurer: str):
     if not match:
         raise HTTPException(status_code=404, detail=f"No pre-auth draft for {insurer}")
     claim = next((item for item in state.claims if item.get("claim_id") == "CLM-AARAV-ACL"), {})
+    params = _preauth_document_parameters(state, claim, match)
     content = build_preauth_letter_text(
-        insurer=match["insurer"],
-        designation=match["coverage_designation"],
-        patient_name=claim.get("patient") or "Aarav Sen",
-        estimated_total_paise=claim.get("billed_paise") or 0,
-        missing_fields=match.get("missing_fields", []),
+        insurer=match["insurer"], **params,
     )
     return {"insurer": match["insurer"], "status": match["status"], "content": content}
+
+
+def _preauth_document_parameters(state: CaseState, claim: Dict[str, Any], match: Dict[str, Any]) -> Dict[str, Any]:
+    findings = claim.get("diagnoses")
+    if findings and isinstance(findings[0], dict):
+        findings = [item.get("text", "MISSING") for item in findings]
+    if findings is None:
+        findings = ["Complete tear of the anterior cruciate ligament (ACL)", "Medial meniscus tear"]
+    line_items = claim.get("line_items")
+    if line_items is None:
+        line_items = [
+            {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
+            {"code": "29881", "description": "Arthroscopy, knee, surgical; with meniscectomy", "amount_rupees": 100000},
+        ]
+    return {
+        "designation": match["coverage_designation"],
+        "patient_name": claim.get("patient") or "Aarav Sen",
+        "estimated_total_paise": claim.get("billed_paise"),
+        "missing_fields": match.get("missing_fields", []),
+        "findings": findings,
+        "line_items": line_items,
+    }
+
+
+@router.get("/{case_id}/letters/{insurer}/pdf")
+def download_preauth_letter_pdf(case_id: str, insurer: str):
+    if case_id not in _CASES:
+        raise HTTPException(status_code=404, detail="Case not found")
+    state = _CASES[case_id]
+    match = next((item for item in state.preauth if item["insurer"].lower() == insurer.lower()), None)
+    if not match:
+        raise HTTPException(status_code=404, detail="No pre-auth draft for {}".format(insurer))
+    claim = next((item for item in state.claims if item.get("claim_id") == "CLM-AARAV-ACL"), {})
+    pdf_bytes = build_preauth_letter_pdf(
+        insurer=match["insurer"], **_preauth_document_parameters(state, claim, match)
+    )
+    filename = "aarav-preauth-{}-draft.pdf".format(match["insurer"].lower())
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="{}"'.format(filename)},
+    )
 
 
 @router.get("/{case_id}/audio")

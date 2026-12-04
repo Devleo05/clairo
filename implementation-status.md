@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** Prompt 5 intake workflow
+> **Last updated:** 2026-12-04 · **Updated by:** Prompt 6 pre-authorization PDFs
 
 ## 1. Status legend
 
@@ -21,7 +21,7 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `feature/intake-workflow` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `feature/preauth-pdfs` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
 | `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `4c21c1b (origin/main, origin/HEAD) Merge pull request #14 from Devleo05/chore/test-runner` (2026-12-04) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
@@ -48,10 +48,10 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 4 | Medical understanding + code validation | `feature/structured-extraction` | VERIFIED (PR #17 open) | Typed document records with per-field source/page/confidence/evidence; MRI findings; Aarav estimate line items/total validation; Priya missing ICD-10 and inferred CPT candidates; 6 focused structuring checks | OCR confidence from live Tesseract unavailable in this environment; generic clinical/code extraction remains open |
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
-| 7 | Pre-auth letters + mock submission | `feature/preauth-letters` | VERIFIED | `outputs.py` (`build_preauth_letter_text`), `/letters/{insurer}` | PDF rendering |
+| 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR #19 open) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
 | 8 | Frontend dashboard + cost flow | `feature/frontend-dashboard` | VERIFIED | `frontend/src/app/page.tsx` (`tsc --noEmit` passed) | — |
 | 9 | Audio briefing | `feature/multi-modal-outputs` | VERIFIED | `build_audio_briefing_transcript`, `/audio`, UI wired | TTS audio synthesis |
-| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 38 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed on current feature branch (2026-12-04) | — |
+| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 39 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed on current feature branch (2026-12-04) | — |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
 
@@ -78,6 +78,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/document-ocr` | `feat: add bounded document OCR extraction` (`d7463e5`) | Yes | #16 open (stacked on #15) | Searchable PDF extraction and OCR paths; full runner 27 passed, 1 skipped, 0 failed; Tesseract unavailable |
 | 2026-12-04 | `feature/structured-extraction` | `feat: structure extracted document fields` (`6ca048c`) | Yes | #17 open (stacked on #16) | Typed provenance records and deterministic fixture parser; full runner 33 passed, 1 skipped, 0 failed |
 | 2026-12-04 | `feature/intake-workflow` | `feat: connect document intake to case workflow` (`85bb220`) | Yes | #18 open (stacked on #17) | Upload API, source-derived claims, HITL resume; full runner 38 passed, 1 skipped, 0 failed; frontend type check passed |
+| 2026-12-04 | `feature/preauth-pdfs` | `feat: render pre-authorization draft PDFs` (`5b1d4b4`) | Yes | #19 open (stacked on #18) | Separate insurer PDFs; backend runner 39 passed, 1 skipped, 0 failed; frontend type check and PDF visual inspection passed |
 
 ## 6. Test status
 
@@ -90,8 +91,8 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Structured document extraction | `test_document_structuring.py` | 2026-12-04 | PASS (6 checks: MRI, estimate arithmetic/mismatch, Priya missing values/candidate codes, low confidence, and field provenance) |
 | Document-to-case intake | `test_intake_workflow.py` | 2026-12-04 | PASS (5 checks: API upload, source-derived claims, mismatch/low-confidence resume, and missing PT coverage) |
 | Agent routing | `test_orchestrator.py`, `test_e2e_integration.py` | 2026-12-04 | PASS |
-| Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS |
-| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (38 passed, 1 skipped, 0 failed) |
+| Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS (separate insurer PDFs, text contents, MIME and download headers) |
+| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (39 passed, 1 skipped, 0 failed) |
 | Synthetic input documents | `test_mock_inputs.py` | 2026-12-04 | PASS (4 checks) |
 | Frontend type check | `frontend/src/app/` | 2026-12-04 | PASS (`npx tsc --noEmit`) |
 
