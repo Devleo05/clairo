@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import random
 from pathlib import Path
 
 import fitz
 from PIL import Image, ImageDraw, ImageFont
+from PIL import ImageEnhance, ImageFilter
 
 
 ROOT = Path(__file__).resolve().parent
@@ -16,6 +18,7 @@ INK = (33, 43, 55)
 BLUE_INK = (44, 67, 104)
 PAPER = (250, 248, 241)
 SYNTHETIC_LABEL = "SYNTHETIC DEMO DOCUMENT — NOT A REAL RECORD"
+HANDWRITING_LABEL = "Billing administrator notes (simulated handwriting):"
 
 INVOICE_LINES = [
     ("label", "Patient: Priya Sen"),
@@ -119,6 +122,44 @@ def _draw_text(
     draw.text((x, y), after, font=font, fill=fill)
 
 
+def _draw_simulated_handwriting(
+    image: Image.Image,
+    position: tuple[int, int],
+    text: str,
+    font: ImageFont.FreeTypeFont | ImageFont.ImageFont,
+    rng: random.Random,
+) -> None:
+    """Render visibly synthetic handwritten-style notes with mild baseline variation."""
+    x, y = position
+    for character in text:
+        glyph = Image.new("RGBA", (font.size * 2, font.size * 2), (0, 0, 0, 0))
+        glyph_draw = ImageDraw.Draw(glyph)
+        glyph_draw.text((font.size // 2, font.size // 3), character, font=font, fill=(*BLUE_INK, 255))
+        glyph = glyph.rotate(rng.uniform(-4.0, 4.0), resample=Image.Resampling.BICUBIC, expand=False)
+        image.paste(glyph, (x, y + rng.randint(-3, 3)), glyph)
+        x += max(8, int(ImageDraw.Draw(glyph).textlength(character, font=font))) + rng.randint(-1, 2)
+
+
+def _apply_scan_texture(image: Image.Image, rng: random.Random) -> Image.Image:
+    """Add subtle, deterministic grain, uneven illumination, and scanner softness."""
+    width, height = image.size
+    noise_width, noise_height = max(1, width // 4), max(1, height // 4)
+    noise = bytes(rng.randint(0, 255) for _ in range(noise_width * noise_height))
+    grain = Image.frombytes("L", (noise_width, noise_height), noise).resize(
+        image.size, Image.Resampling.BICUBIC
+    )
+    grain = grain.point(lambda value: 124 + value * 8 // 255).convert("RGB")
+    image = Image.blend(image, grain, 0.13)
+
+    # A very slight darkening toward the edges imitates a flatbed scan's uneven contact.
+    shade = Image.new("L", (width, height), 255)
+    shade_draw = ImageDraw.Draw(shade)
+    for inset, gray in ((0, 247), (18, 251), (42, 254)):
+        shade_draw.rectangle((inset, inset, width - inset - 1, height - inset - 1), outline=gray, width=24)
+    image = Image.composite(image, Image.new("RGB", image.size, (248, 247, 241)), shade)
+    return ImageEnhance.Contrast(image.filter(ImageFilter.GaussianBlur(radius=0.25))).enhance(0.98)
+
+
 def _draw_document(
     output: Path,
     heading: str,
@@ -157,28 +198,34 @@ def _draw_document(
 
     if handwritten:
         y += 55
-        paper_draw.rounded_rectangle((85, y - 18, paper.width - 85, y + 260), radius=18, outline=(126, 137, 153), width=3)
-        paper_draw.text((110, y), "Billing administrator notes:", font=_font(28, "bold"), fill=(90, 99, 108))
+        paper_draw.rounded_rectangle((85, y - 18, paper.width - 85, y + 300), radius=18, outline=(126, 137, 153), width=3)
+        paper_draw.text((110, y), HANDWRITING_LABEL, font=_font(28, "bold"), fill=(90, 99, 108))
         y += 54
         for note in handwritten:
-            paper_draw.text((128, y), note, font=_font(38, "italic"), fill=BLUE_INK)
+            _draw_simulated_handwriting(paper, (128, y), note, _font(38, "italic"), rng)
             y += 58
 
     # Add faint, deterministic folds and edge shadows to simulate a handled scan.
     overlay = Image.new("RGBA", paper.size, (0, 0, 0, 0))
     fold = ImageDraw.Draw(overlay)
     for x in (rng.randint(260, 430), rng.randint(940, 1160)):
-        fold.line((x - 14, 0, x + 10, paper.height), fill=(78, 73, 61, 15), width=22)
-        fold.line((x + 6, 0, x + 24, paper.height), fill=(255, 255, 255, 48), width=4)
+        phase = rng.uniform(0, 6.28)
+        points = [(x + int(24 * math.sin(y / 280 + phase)), y)
+                  for y in range(0, paper.height, 55)]
+        fold.line(points, fill=(78, 73, 61, 10), width=17, joint="curve")
+        fold.line([(px + 10, py) for px, py in points], fill=(255, 255, 255, 27), width=3, joint="curve")
     for y_fold in (710, 1560):
-        offset = rng.randint(-45, 45)
-        fold.line((0, y_fold, paper.width, y_fold + offset), fill=(80, 74, 61, 13), width=18)
-        fold.line((0, y_fold + 8, paper.width, y_fold + offset + 8), fill=(255, 255, 255, 40), width=3)
+        phase = rng.uniform(0, 6.28)
+        points = [(x, y_fold + int(24 * math.sin(x / 310 + phase)))
+                  for x in range(0, paper.width, 55)]
+        fold.line(points, fill=(80, 74, 61, 9), width=14, joint="curve")
+        fold.line([(px, py + 8) for px, py in points], fill=(255, 255, 255, 23), width=3, joint="curve")
     paper = Image.alpha_composite(paper.convert("RGBA"), overlay).convert("RGB")
 
     angle = rng.choice([-0.45, -0.3, 0.35, 0.5])
     paper = paper.rotate(angle, resample=Image.Resampling.BICUBIC, expand=False, fillcolor=PAPER)
     image.paste(paper, (75, 65))
+    image = _apply_scan_texture(image, rng)
 
     if image_format == "JPEG":
         image.save(output, format="JPEG", quality=88, optimize=True)
