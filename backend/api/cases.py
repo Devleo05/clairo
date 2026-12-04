@@ -323,14 +323,21 @@ def download_case_report(case_id: str):
 
 
 @router.get("/{case_id}/audio")
-def get_audio_briefing(case_id: str, request: Request):
+def get_audio_briefing(case_id: str, request: Request, response: Response):
     state = _released_case(case_id)
     if len(state.calculations) < 2:
         raise HTTPException(status_code=400, detail="Calculations not yet available")
     provider = getattr(request.app.state, "tts_provider", None)
+    summary = financial_summary(state)
     result = build_audio_briefing_response(
-        state.calculations[0], state.calculations[1], provider=provider, preauth=state.preauth
+        state.calculations[0], state.calculations[1], provider=provider, preauth=state.preauth,
+        payer_orders={decision["patient"]: decision for decision in state.cob_decisions},
+        household=summary["household"] if summary else None,
     )
+    with _CASE_WRITE_LOCK:
+        if _CASES.get(case_id) is not state:
+            raise HTTPException(status_code=409, detail="Case changed while preparing the briefing. Generate it again.")
+    response.headers["Cache-Control"] = "no-store"
     audio_data = result.pop("audio_data")
     if audio_data is not None:
         result["audio_data"] = base64.b64encode(audio_data).decode("ascii")

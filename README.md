@@ -28,7 +28,7 @@ Uploads are limited to 10 MB per file. There is no aggregate multipart-size limi
 
 Completed cases provide separate downloadable draft PDFs for Insurer1 and Insurer2. Each shows the configured primary/secondary designation, source findings and procedure amounts, missing information, and an explicit draft/not-submitted/not-approved status. These files are synthetic assessment outputs, not claim submissions or coverage decisions.
 
-The patient briefing transcript is grounded in calculation results. No TTS provider, voice, or language is approved/configured (OD-16 remains open), so audio synthesis is disabled by default. The API and dashboard report transcript-only availability unless an approved provider is explicitly injected.
+The patient briefing uses validated calculation results and mock authorization status. Set `DUCO_TTS=windows` on the local Windows API host to enable WAV synthesis with an installed English voice. The transcript remains available if synthesis is disabled or fails. See [DEMO.md](DEMO.md) for playback and verification.
 
 ## Demo walkthrough
 

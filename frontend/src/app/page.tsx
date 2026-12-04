@@ -4,6 +4,7 @@ import { useState } from "react";
 import { buildCostFlow, type CostCalculation, type CostFlowStatus } from "./costFlow";
 import { financialFields, formatINR, label, type CaseState } from "./caseDashboard";
 import ReviewCheckpoint from "./ReviewCheckpoint";
+import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
@@ -95,14 +96,7 @@ export default function DashboardPage() {
   const [simMismatch, setSimMismatch] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
-  const [audioBriefing, setAudioBriefing] = useState<{
-    transcript: string;
-    transcript_available: boolean;
-    audio_available: boolean;
-    audio_mime_type: string | null;
-    audio_data: string | null;
-    audio_reason: string | null;
-  } | null>(null);
+  const [audioBriefing, setAudioBriefing] = useState<Briefing | null>(null);
 
   const loading = activity !== null;
   const casePath = caseState ? `/${caseState.case_id}` : "";
@@ -176,15 +170,16 @@ export default function DashboardPage() {
 
   function fetchAudioTranscript() {
     void perform("Preparing briefing", async () => {
-      setAudioBriefing(await api(`${casePath}/audio`));
+      setAudioBriefing(null);
+      setAudioBriefing(await api(`${casePath}/audio`, { cache: "no-store" }));
     });
   }
 
   function updateAuthorization(insurer: string, submitted: boolean) {
     void perform(submitted ? "Checking mock authorization" : "Submitting mock authorization", async () => {
+      setAudioBriefing(null);
       await api(`${casePath}/preauthorizations/${encodeURIComponent(insurer)}`, submitted ? undefined : jsonPost({}));
       setCaseState(await api<CaseState>(casePath));
-      setAudioBriefing(null);
     });
   }
 
@@ -411,7 +406,7 @@ export default function DashboardPage() {
 
             {caseState.status === "completed" && (
               <section className="bg-white p-5 rounded-lg border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-lg font-semibold">Patient Audio Briefing</h2>
                   <button
                     onClick={fetchAudioTranscript}
@@ -421,27 +416,7 @@ export default function DashboardPage() {
                     Generate Patient Briefing
                   </button>
                 </div>
-                {audioBriefing && (
-                  <div className="space-y-3">
-                    <p role="status" className="text-xs text-slate-600">
-                      {audioBriefing.transcript_available ? "Transcript available." : "Transcript unavailable."}{" "}
-                      {audioBriefing.audio_available
-                        ? `Audio available (${audioBriefing.audio_mime_type}).`
-                        : `Audio unavailable. ${audioBriefing.audio_reason || "No approved provider is configured."}`}
-                    </p>
-                    <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded border border-slate-200">
-                      {audioBriefing.transcript}
-                    </p>
-                    {audioBriefing.audio_available && audioBriefing.audio_data && audioBriefing.audio_mime_type && (
-                      <audio
-                        controls
-                        preload="none"
-                        aria-label="Patient audio briefing"
-                        src={`data:${audioBriefing.audio_mime_type};base64,${audioBriefing.audio_data}`}
-                      />
-                    )}
-                  </div>
-                )}
+                {audioBriefing && <BriefingPlayer briefing={audioBriefing} />}
               </section>
             )}
 

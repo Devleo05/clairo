@@ -195,63 +195,71 @@ def build_audio_briefing_transcript(
     aarav_calc: Dict[str, Any],
     priya_calc: Dict[str, Any],
     preauth: Optional[List[Dict[str, Any]]] = None,
+    payer_orders: Optional[Dict[str, Dict[str, Any]]] = None,
+    household: Optional[Dict[str, Any]] = None,
 ) -> str:
-    """Generate a plain-language audio briefing transcript grounded in validated calculations."""
-    prim = aarav_calc.get("primary", {})
-    sec = aarav_calc.get("secondary", {})
+    """Generate plain-language narration from the validated case snapshot."""
+    determined = {"estimated", "confirmed"}
 
     def amount(value: Any) -> str:
-        return paise_to_inr_str(value) if isinstance(value, int) and not isinstance(value, bool) else "cannot be determined"
+        return paise_to_inr_str(value) if type(value) is int else "cannot be determined"
 
-    def status_word(calculation: Dict[str, Any]) -> str:
+    def explain(patient: str, service: str, calculation: dict) -> str:
+        order = (payer_orders or {}).get(f"{patient} Sen", {})
         status = calculation.get("status")
-        if status == "confirmed":
-            return "confirmed"
-        if status == "estimated":
-            return "estimated"
-        return "not available"
+        lines = [f"{patient}'s {service} bill is {amount(calculation.get('billed_paise'))}."]
+        for role in ("primary", "secondary"):
+            payer = calculation.get(role, {})
+            name = payer.get("insurer") or (order.get(role) or {}).get("insurer")
+            payment = payer.get("payment_paise") if status in determined else None
+            if name:
+                lines.append(f"{name} is {patient}'s {role} insurer.")
+                if type(payment) is int:
+                    lines.append(f"Its {status} contribution is {amount(payment)}.")
+                else:
+                    lines.append("Its contribution cannot be determined.")
+        oop = calculation.get("patient_responsibility_paise") if status in determined else None
+        if type(oop) is int:
+            lines.append(f"{patient}'s {status} out-of-pocket cost is {amount(oop)}.")
+        else:
+            lines.append(f"{patient}'s out-of-pocket cost cannot be determined.")
+            friendly_fields = {"icd10": "a documented ICD-10 diagnosis", "pt_treatment_coverage": "physical therapy coverage"}
+            missing = [friendly_fields.get(item, item.replace("_", " ").replace(":", " for "))
+                       for item in calculation.get("missing_fields", [])]
+            if missing:
+                lines.append(f"Still needed: {', '.join(missing)}.")
+        return " ".join(lines)
 
-    def payer(slot: Dict[str, Any], label: str) -> str:
-        name = slot.get("insurer")
-        payment = slot.get("payment_paise")
-        if (
-            not name
-            or not isinstance(payment, int)
-            or isinstance(payment, bool)
-            or aarav_calc.get("status") not in {"estimated", "confirmed"}
-        ):
-            return "{} payment cannot be determined from the available policy information.".format(label)
-        return "{} is the {} insurer and is {} to pay {}.".format(
-            name, label.lower(), status_word(aarav_calc), amount(payment)
-        )
+    if preauth is None:
+        preauth_summary = "Pre-authorization letters are drafts."
+    elif preauth:
+        preauth_summary = "Mock pre-authorization status. " + ". ".join(
+            f"{item['insurer']}: {item['status'].replace('_', ' ')}" for item in preauth
+        ) + "."
+    else:
+        preauth_summary = "No pre-authorization draft is available for this run."
 
-    patient_oop = aarav_calc.get("patient_responsibility_paise")
-    priya_billed = amount(priya_calc.get("billed_paise"))
-    priya_missing = priya_calc.get("missing_fields") or ["required diagnosis and coverage information"]
-    missing_text = ", ".join(str(value).replace("_", " ") for value in priya_missing)
-
-    preauth_summary = "Pre-authorization documents are drafts only; they have not been submitted or approved."
-    if preauth is not None:
-        preauth_summary = (
-            "Mock pre-authorization status: "
-            + "; ".join(f"{item['insurer']}: {item['status'].replace('_', ' ')}" for item in preauth)
-            + "."
-            if preauth else "No pre-authorization draft is available for this run."
-        )
-
-    return (
-        "Hello Aarav and Priya. This summary uses fictional mock policy rules. "
-        "Aarav's surgery billed amount is {} ({}). {} {} "
-        "Patient responsibility is {}. "
-        "Priya's physical therapy invoice is {}. Her patient responsibility cannot be determined because {} are missing. "
-        "{} "
-        "Next, review the outstanding information and insurer responses."
-    ).format(
-        amount(aarav_calc.get("billed_paise")),
-        status_word(aarav_calc), payer(prim, "Primary"), payer(sec, "Secondary"),
-        amount(patient_oop) if aarav_calc.get("status") in {"estimated", "confirmed"} else "cannot be determined",
-        priya_billed, missing_text, preauth_summary,
-    )
+    lines = [
+        "Hello Aarav and Priya. These are estimates from fictional insurance policies.",
+        explain("Aarav", "surgery", aarav_calc),
+        explain("Priya", "physical therapy", priya_calc),
+    ]
+    if household is not None:
+        lines.append(f"Household billed expenses total {amount(household.get('billed_paise'))}.")
+        oop = household.get("patient_responsibility_paise")
+        lines.append(f"Household out-of-pocket cost {'is ' if type(oop) is int else ''}{amount(oop)}.")
+    lines.append(preauth_summary)
+    if priya_calc.get("status") not in determined:
+        lines.append("Next, ask the clinic for Priya's documented diagnosis and check physical therapy coverage.")
+    if any(item["status"] in {"rejected", "clarification_required"} for item in preauth or []):
+        lines.append("Review the mock insurer's response and address its requested changes before proceeding.")
+    elif any(item["status"] == "pending" for item in preauth or []):
+        lines.append("Check the mock pre-authorization status before proceeding.")
+    elif any(item["status"] == "draft" for item in preauth or []):
+        lines.append("Review the surgery drafts and fill in the missing details before submitting them.")
+    else:
+        lines.append("Review the case report for outstanding information.")
+    return " ".join(lines)
 
 
 @dataclass(frozen=True)
@@ -274,37 +282,29 @@ def build_audio_briefing_response(
     priya_calc: Dict[str, Any],
     provider: Optional[TextToSpeechProvider] = None,
     preauth: Optional[List[Dict[str, Any]]] = None,
+    payer_orders: Optional[Dict[str, Dict[str, Any]]] = None,
+    household: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """Return a transcript and truthful audio metadata, using only an injected provider."""
-    transcript = build_audio_briefing_transcript(aarav_calc, priya_calc, preauth)
+    """Keep the transcript usable if the local speech engine cannot produce audio."""
+    transcript = build_audio_briefing_transcript(aarav_calc, priya_calc, preauth, payer_orders, household)
+    fallback = {
+        "transcript": transcript, "transcript_available": bool(transcript),
+        "audio_available": False, "audio_mime_type": None, "audio_format": None,
+        "audio_data": None, "audio_encoding": None,
+        "audio_reason": "Local speech is disabled. Enable it on a supported Windows backend.",
+    }
     if provider is None:
-        return {
-            "transcript": transcript,
-            "transcript_available": bool(transcript),
-            "audio_available": False,
-            "audio_mime_type": None,
-            "audio_format": None,
-            "audio_data": None,
-            "audio_encoding": None,
-            "audio_reason": "No approved TTS provider is configured; OD-16 remains open.",
-        }
-    audio = provider.synthesize(transcript)
-    if (
-        not audio.content
-        or not audio.mime_type.startswith("audio/")
-        or not audio.mime_type.partition("/")[2].strip()
-    ):
-        raise ValueError("TTS provider returned an empty or non-audio payload")
-    extension = audio.file_extension.lower().lstrip(".")
-    if not extension.isalnum():
-        raise ValueError("TTS provider returned an invalid audio format")
+        return fallback
+    try:
+        audio = provider.synthesize(transcript)
+        extension = audio.file_extension.lower().lstrip(".")
+        if (not audio.content or not audio.mime_type.startswith("audio/")
+                or not audio.mime_type.partition("/")[2].strip() or not extension.isalnum()):
+            raise ValueError("Invalid audio metadata")
+    except Exception:
+        return {**fallback, "audio_reason": "Local speech could not generate audio. The transcript is available."}
     return {
-        "transcript": transcript,
-        "transcript_available": bool(transcript),
-        "audio_available": True,
-        "audio_mime_type": audio.mime_type,
-        "audio_format": extension,
-        "audio_data": audio.content,
-        "audio_encoding": "base64",
-        "audio_reason": None,
+        **fallback, "audio_available": True, "audio_mime_type": audio.mime_type,
+        "audio_format": extension, "audio_data": audio.content,
+        "audio_encoding": "base64", "audio_reason": None,
     }

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test:cost-flow": "node tests/test-cost-flow.cjs",
-    "test:browser": "node tests/test-dashboard-browser.mjs"
+    "test:browser": "node tests/test-dashboard-browser.mjs",
+    "test:briefing": "node tests/test-briefing-browser.mjs"
   },
   "dependencies": {
     "next": "16.5.0",

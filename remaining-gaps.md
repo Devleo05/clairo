@@ -16,7 +16,7 @@ This summary reflects the current repository code and checks on 2026-12-04. Gene
 - The dashboard and case API now accept document uploads, retain structured facts and file hashes rather than raw bytes, derive claims from those records, and pause/resume through explicit human review. The case store is still in-memory; uploaded image OCR remains unavailable without the separate Tesseract program.
 - Pre-authorization PDF drafts are generated separately for each configured insurer. Actual submission and approval are not performed by the draft endpoint.
 - The dashboard shows billed → primary → secondary → patient responsibility for both claims, with a semantic table alternative. A live Chrome review on 2026-12-04 verified the normal run, unknown Priya values, draft labels, transcript, and audio-unavailable state.
-- Audio has an injectable provider interface and transcript-only fallback. No TTS provider, voice, or language is approved/configured, so synthesis is disabled and OD-16 remains open.
+- OD-16 is resolved for the Windows demo. Set `DUCO_TTS=windows` to use an installed English Windows voice for playback. Transcript fallback remains available when disabled or unsupported.
 - Priya's diagnosis and PT coverage are not supplied. Her out-of-pocket result must remain undetermined until required data is available.
 - The main case orchestrator reads policy JSON directly. Mock insurer HTTP endpoints exist and their endpoint tests pass, but the case workflow does not call those endpoints or exercise their timeout/rejection responses end to end.
 - Deductible/limit state does not roll over across Aarav's and Priya's separate claims; OD-18 remains open. The current demo values are validated only against the fixed fictional policy oracle.

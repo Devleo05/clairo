@@ -49,7 +49,7 @@ def test_audio_briefing_without_provider_returns_transcript_only_metadata():
     assert result["audio_available"] is False
     assert result["audio_mime_type"] is None
     assert result["audio_data"] is None
-    assert "OD-16 remains open" in result["audio_reason"]
+    assert "Local speech is disabled" in result["audio_reason"]
 
 
 def test_audio_endpoint_without_provider_does_not_claim_audio_exists():
