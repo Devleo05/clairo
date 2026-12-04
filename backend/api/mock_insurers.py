@@ -41,8 +41,8 @@ def _find_member(policy: dict[str, Any], member_id: str) -> dict[str, Any]:
     raise HTTPException(status_code=404, detail={"code": "MEMBER_NOT_FOUND", "message": f"Member {member_id} not found"})
 
 
-def _check_scenario(scenario: Optional[str]) -> None:
-    if scenario == "timeout":
+def _check_scenario(scenario: Optional[str], *, preauthorization: bool = False) -> None:
+    if scenario == "timeout" or (preauthorization and scenario == "preauth_timeout"):
         raise HTTPException(status_code=504, detail={"code": "TIMEOUT_SIMULATED", "message": "Simulated upstream timeout", "retryable": True})
     if scenario == "error_500":
         raise HTTPException(status_code=500, detail={"code": "INTERNAL_ERROR", "message": "Simulated 500 error", "retryable": True})
@@ -160,7 +160,7 @@ def get_cob_rules(insurer: str, member_id: str, x_mock_scenario: Optional[str] =
 
 @router.post("/{insurer}/insurance/preauthorization", status_code=202)
 def submit_preauth(insurer: str, req: PreauthRequest, x_mock_scenario: Optional[str] = Header(default=None)):
-    _check_scenario(x_mock_scenario)
+    _check_scenario(x_mock_scenario, preauthorization=True)
     pol = _load_insurer_policy(insurer)
     _find_member(pol, req.member_id)
     req_id = f"PA-MOCK-{uuid.uuid4().hex[:8].upper()}"

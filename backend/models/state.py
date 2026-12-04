@@ -59,6 +59,7 @@ class CaseState(BaseModel):
     document_confirmations: Dict[str, List[str]] = Field(default_factory=dict)
     document_reviews: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
     cob_decisions: List[Dict[str, Any]] = Field(default_factory=list)
+    mock_insurer_eligibility: List[Dict[str, Any]] = Field(default_factory=list)
     calculations: List[Dict[str, Any]] = Field(default_factory=list)
     validations: List[ValidationResult] = Field(default_factory=list)
     preauth: List[Dict[str, Any]] = Field(default_factory=list)
