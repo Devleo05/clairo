@@ -7,6 +7,7 @@ import inspect
 import sys
 import traceback
 from pathlib import Path
+from unittest import SkipTest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,17 +44,23 @@ def main() -> int:
         return 1
 
     failures = 0
+    skipped = 0
     for module_name, name, function in checks:
         try:
             function()
             print("PASS {}.{}".format(module_name, name))
+        except SkipTest as exc:
+            skipped += 1
+            print("SKIP {}.{}: {}".format(module_name, name, exc))
         except Exception:
             failures += 1
             print("FAIL {}.{}".format(module_name, name), file=sys.stderr)
             traceback.print_exc()
 
-    passed = len(checks) - failures
-    print("{} passed, {} failed ({} total)".format(passed, failures, len(checks)))
+    passed = len(checks) - failures - skipped
+    print("{} passed, {} skipped, {} failed ({} total)".format(
+        passed, skipped, failures, len(checks)
+    ))
     return 1 if failures else 0
 
 
