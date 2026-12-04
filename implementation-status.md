@@ -2,7 +2,7 @@
 
 > **Purpose:** records what has **actually been implemented and verified**. `context-part-01.md` through `context-part-05.md` define what the project *should* do; `context.md` is their index, and this file says what *exists*.
 > **Rule:** never mark anything VERIFIED unless it was verified (file exists, command run, tests pass). Planned ≠ done.
-> **Last updated:** 2026-12-04 · **Updated by:** Prompt 8 audio briefing
+> **Last updated:** 2026-12-04 · **Updated by:** Prompt 9 integration and demo readiness
 
 ## 1. Status legend
 
@@ -21,7 +21,7 @@ Run these and paste results/dates. Until then everything is unverified.
 | Check | Command | Status | Result / date |
 |---|---|---|---|
 | Repo name is `duco-agent-ai-assessment` | `basename "$(git rev-parse --show-toplevel)"` | VERIFIED | `duco-agent-ai-assessment` (2026-12-03) |
-| Current branch | `git branch --show-current` | VERIFIED | `feature/audio-briefing` (2026-12-04) |
+| Current branch | `git branch --show-current` | VERIFIED | `chore/integration-demo` (2026-12-04) |
 | Remote configured, repo private | `git remote -v` | VERIFIED | `origin https://github.com/Devleo05/duco-agent-ai-assessment.git` (2026-12-03) |
 | `main` not committed to directly | `git log origin/main --oneline` | VERIFIED | `4c21c1b (origin/main, origin/HEAD) Merge pull request #14 from Devleo05/chore/test-runner` (2026-12-04) |
 | Local pre-commit hook blocking `main` | `ls -l .git/hooks/pre-commit` | VERIFIED | Hook exists in this checkout and blocks commits when `branch = main` (2026-12-04) |
@@ -30,7 +30,7 @@ Run these and paste results/dates. Until then everything is unverified.
 | `context.md` in root | `ls context.md` | VERIFIED | Exists (2026-12-03) |
 | `README.md` in root | `ls README.md` | VERIFIED | Exists (2026-12-03) |
 | Backend: `requirements.txt`, `main.py` | `ls backend` | VERIFIED | `main.py`, `requirements.txt`, `agents/`, `api/`, `models/`, `services/`, `tests/` exist (2026-12-03) |
-| FastAPI installed and app starts | `uvicorn backend.main:app` | UNVERIFIED | `fastapi 0.128.8` and `uvicorn 0.39.0` installed in `backend/venv`; app startup not yet tested (2026-12-03) |
+| FastAPI installed and app starts | `uvicorn backend.main:app` | VERIFIED | Uvicorn started locally; `/health`, `/docs`, and `/openapi.json` returned 200 (2026-12-04) |
 | Python venv created (not committed) | `ls venv .venv` | VERIFIED | `backend/venv/` exists (2026-12-03) |
 | Frontend: Next.js app initialized | `ls frontend` | VERIFIED | `package.json`, `next.config.ts`, `tsconfig.json`, `src/app/`, `node_modules/` exist (2026-12-03) |
 | `mock_data/{inputs,policies,expected_outputs}` exist | `ls mock_data` | VERIFIED | `inputs/`, `policies/`, `expected_outputs/` directories exist (2026-12-03) |
@@ -49,9 +49,9 @@ Branch names follow §25 in `context-part-05.md`. Phases follow §28 in `context
 | 5 | Deterministic COB calculation engine | `feature/cob-logic` | VERIFIED | `money.py`, `cob.py`, `calculation.py`, 5 passing tests | — |
 | 6 | Agent orchestration + reflection + HITL | `feature/agent-orchestration` | VERIFIED | `state.py`, `orchestrator.py`, `cases.py`, 2 passing tests | — |
 | 7 | Pre-auth letters + mock submission | `feature/preauth-pdfs` | VERIFIED (PR #19 open) | Separate downloadable insurer draft PDFs with source findings, line items, INR amounts, missing fields, draft status; PDF text/header checks and one-page render inspection | Actual submission and approval still rely on explicit mock API responses |
-| 8 | Frontend dashboard + cost flow | `feature/cost-flow` | VERIFIED (PR #20 open) | Responsive billed → primary → secondary → patient flow for both claims; estimated, pending, confirmed, and cannot-determine states; accessible table alternative; pure mapping test; backend values displayed without recalculation | Browser visual review remains open |
+| 8 | Frontend dashboard + cost flow | `feature/cost-flow` | VERIFIED (PR #20 open) | Responsive billed → primary → secondary → patient flow for both claims; estimated, pending, confirmed, and cannot-determine states; accessible table alternative; pure mapping test; browser dashboard review on 2026-12-04 showed unknown Priya values and transcript-only fallback | — |
 | 9 | Audio briefing | `feature/audio-briefing` | VERIFIED (PR #22 open) | Transcript grounded in calculated values; injectable TTS provider protocol; transcript-only fallback; mock audio payload/API metadata tests | OD-16 stays open; no external TTS provider/voice/language selected |
-| 10 | Integration, security review, demo | `feature/integration-demo` | VERIFIED | 39 backend checks passed, 1 OCR integration check skipped, and frontend `npx tsc --noEmit` passed on current feature branch (2026-12-04) | — |
+| 10 | Integration, security review, demo | `chore/integration-demo` | VERIFIED (PR pending) | `DEMO.md`; upload/security scope review; live normal and fixture/HITL API flows; `/health`, `/docs`, `/openapi.json`; both generated PDFs; transcript-only response; audit trail; Chrome review | No aggregate upload size/file-count limit, authentication, persistent encrypted storage, or production OCR/TTS |
 
 ## 4. Open decisions (from `context-part-05.md` §27.3)
 
@@ -83,6 +83,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/preauth-pdfs` | `feat: render pre-authorization draft PDFs` (`5b1d4b4`) | Yes | #19 open (stacked on #18) | Separate insurer PDFs; backend runner 39 passed, 1 skipped, 0 failed; frontend type check and PDF visual inspection passed |
 | 2026-12-04 | `feature/cost-flow` | `feat: add accessible cost flow dashboard` (`78c1bb3`) | Yes | #20 open (stacked on #19) | Mapping test and TypeScript check passed; backend runner 39 passed, 1 skipped, 0 failed |
 | 2026-12-04 | `feature/audio-briefing` | `feat: add transcript-first TTS provider interface` (`de0372b`) | Yes | #22 open (stacked on #20) | Full backend runner 42 passed, 1 skipped, 0 failed; frontend TypeScript check passed; OD-16 remains open |
+| 2026-12-04 | `feature/audio-briefing` | `docs: align feature sequence with stacked PR workflow` (`858349a`) | Yes | #22 open (stacked on #20) | Updated `rules.md` and `sequence.md` to reflect the user's continuous feature-by-feature PR cadence |
 
 ## 6. Test status
 
@@ -91,16 +92,19 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | Money utilities | `test_cob_calculation.py` | 2026-12-04 | PASS |
 | COB rules / calculation engine | `test_cob_calculation.py` | 2026-12-04 | PASS |
 | Mock insurer APIs | `test_mock_insurers.py` | 2026-12-04 | PASS |
-| Extraction and OCR | `test_extraction.py`, `test_document_ocr.py` | 2026-12-04 | PASS (OCR unavailable paths and searchable PDF tested; real Tesseract integration skipped because executable is absent) |
+| Extraction and OCR | `test_extraction.py`, `test_document_ocr.py` | 2026-12-04 | PASS (includes per-file size limit; OCR unavailable paths and searchable PDF tested; real Tesseract integration skipped because executable is absent) |
 | Structured document extraction | `test_document_structuring.py` | 2026-12-04 | PASS (6 checks: MRI, estimate arithmetic/mismatch, Priya missing values/candidate codes, low confidence, and field provenance) |
 | Document-to-case intake | `test_intake_workflow.py` | 2026-12-04 | PASS (5 checks: API upload, source-derived claims, mismatch/low-confidence resume, and missing PT coverage) |
 | Cost flow mapping | `frontend/tests/test-cost-flow.cjs` | 2026-12-04 | PASS (`npm run test:cost-flow`; preserves API amounts and unknown states) |
 | Agent routing | `test_orchestrator.py`, `test_e2e_integration.py` | 2026-12-04 | PASS |
 | Letters / outputs | `test_outputs.py` | 2026-12-04 | PASS (separate insurer PDFs, text contents, MIME and download headers) |
 | Audio transcript/TTS contract | `test_outputs.py` | 2026-12-04 | PASS (calculation consistency, transcript-only fallback, injected WAV payload/MIME/base64 metadata) |
-| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (42 passed, 1 skipped, 0 failed) |
+| Backend test runner | `backend/run_checks.py` across `backend/tests/test_*.py` | 2026-12-04 | PASS (43 passed, 1 skipped, 0 failed) |
 | Synthetic input documents | `test_mock_inputs.py` | 2026-12-04 | PASS (4 checks) |
 | Frontend type check | `frontend/src/app/` | 2026-12-04 | PASS (`npx tsc --noEmit`) |
+| Frontend flow mapping | `frontend/tests/test-cost-flow.cjs` | 2026-12-04 | PASS (`npm run test:cost-flow`) |
+| API integration smoke | Live local Uvicorn | 2026-12-04 | PASS (`/health`, `/docs`, `/openapi.json`, normal calculations, both PDFs, transcript-only fallback, fixture upload/HITL, and audit trail) |
+| Browser dashboard review | Chrome `localhost:3000` | 2026-12-04 | PASS (normal run rendered calculated cost flow, Priya unknown states, draft PDFs, transcript and audio-unavailable message) |
 
 ## 7. Known issues and risks
 
@@ -109,6 +113,9 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 1 | Server-side protection of `main` not available (private repo, GitHub Free); relies on local hook and discipline | Medium | Open |
 | 2 | Only synthetic inputs are available; no real clinical source documents are included | Medium | Open |
 | 3 | PT claim (Priya) has no diagnosis or coverage data; OOP must show "cannot be determined" until configured | Info | By design |
+| 4 | Upload cap applies per file only; aggregate request size/file count is not bounded, and there is no malware scan | Medium | Open; synthetic inputs only |
+| 5 | Case API has no authentication/authorization and in-memory case data is not a durable encrypted store | High | Open; local assessment demo only |
+| 6 | OCR/TTS depend on unavailable/unapproved system/provider configuration | Medium | Open; unavailable states are surfaced truthfully |
 
 ## 8. How to update this file (every agent, every session)
 

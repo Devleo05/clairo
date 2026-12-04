@@ -16,6 +16,15 @@ def test_validate_upload_magic_bytes():
     assert mime_png == "image/png"
 
 
+def test_validate_upload_rejects_payload_over_configured_limit():
+    try:
+        validate_upload("oversized.pdf", b"%PDF" + b"x" * (10 * 1024 * 1024))
+    except ValueError as exc:
+        assert "10 MB limit" in str(exc)
+    else:
+        raise AssertionError("oversized input should be rejected")
+
+
 def test_classify_document():
     assert classify_document("priya_pt_invoice.png") == "pt_invoice"
     assert classify_document("aarav_mri_report.pdf") == "mri_report"

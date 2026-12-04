@@ -9,7 +9,7 @@ The assignment screenshots are reflected in the sequence: the four named input f
 1. After the previous prompt's PR is open, create only the branch named for the next prompt below from the previous feature branch unless the user directs a different base.
 2. Implement only that prompt's feature and add focused tests.
 3. Run its verification gate. If anything fails, fix it on the same branch and rerun the gate; do not continue.
-4. When all checks pass, update status documentation, create a semantic commit, push the branch, and open one PR targeting `main` with a description limited to that feature.
+4. When all checks pass, update status documentation, create a semantic commit, push the branch, and open one PR targeting its predecessor branch in the stack with a description limited to that feature. Target `main` only if the user explicitly directs it.
 5. Once the PR is open and the status log is updated, continue to the next prompt. Do not merge predecessor PRs or target `main` unless the user directs that workflow.
 
 | Prompt | Branch |
@@ -196,7 +196,7 @@ Add tests for transcript consistency with validated calculation values, missing-
 ```text
 After Prompt 8's PR is open, create branch `chore/integration-demo` from `feature/audio-briefing`. Review all changes from Prompts 1–8 against the assessment rubric in context-part-05.md §26 and acceptance criteria in §29. Fix integration gaps without redoing completed setup. Add a concise demo walkthrough that uses the synthetic files and demonstrates a normal path plus one failure/HITL path. Review upload size/type handling, sensitive-data logging, in-memory retention, missing values, mock labels, and status provenance; document limitations rather than claiming unimplemented security controls.
 
-Run the full backend check runner, frontend type check, and a backend smoke check for /health and /docs. Verify the generated fixtures, PDFs, cost flow, transcript/audio fallback, and audit trail. Update README.md, implementation-status.md, remaining-gaps.md, and EXPLANATION.md with only observed results. After all checks pass, commit, push, and open the Prompt 9 PR targeting `main`.
+Run the full backend check runner, frontend type check, and a backend smoke check for /health and /docs. Verify the generated fixtures, PDFs, cost flow, transcript/audio fallback, and audit trail. Update README.md, implementation-status.md, remaining-gaps.md, and EXPLANATION.md with only observed results. After all checks pass, commit, push, and open the Prompt 9 PR targeting `feature/audio-briefing`.
 ```
 
 ### Verification after Prompt 9
