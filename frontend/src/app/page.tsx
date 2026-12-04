@@ -312,6 +312,12 @@ export default function DashboardPage() {
                       >
                         View Draft Letter
                       </button>
+                      <a
+                        href={`${API_BASE}/api/cases/${caseState.case_id}/letters/${encodeURIComponent(pa.insurer)}/pdf`}
+                        className="mt-2 ml-2 inline-block px-3 py-1 border border-slate-300 text-xs rounded hover:bg-white"
+                      >
+                        Download PDF
+                      </a>
                     </div>
                   ))}
                 </div>
