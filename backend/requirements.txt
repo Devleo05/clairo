@@ -12,6 +12,7 @@ Pillow==11.3.0
 PyMuPDF==1.26.5
 pytesseract==0.3.13
 python-multipart==0.0.20
+reportlab==4.5.0
 python-dotenv==1.2.1
 starlette==0.49.3
 typing-inspection==0.4.2

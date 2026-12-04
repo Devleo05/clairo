@@ -3,33 +3,187 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Dict, List
+from dataclasses import dataclass
+from html import escape
+from io import BytesIO
+from typing import Any, Dict, List, Optional, Protocol
 
 from backend.services.money import paise_to_inr_str
+
+
+MISSING_FIELD_LABELS = {
+    "icd10": "ICD-10",
+    "member_id": "Member ID",
+    "surgeon": "Treating surgeon",
+    "hospital": "Hospital",
+    "estimated_total": "Estimated total",
+}
+
+
+def _missing_fields_text(fields: List[str]) -> str:
+    return "; ".join(MISSING_FIELD_LABELS.get(value, value.replace("_", " ").title()) for value in fields)
 
 
 def build_preauth_letter_text(
     insurer: str,
     designation: str,
     patient_name: str,
-    estimated_total_paise: int,
+    estimated_total_paise: int | None,
     missing_fields: List[str],
+    findings: List[str] | None = None,
+    line_items: List[Dict[str, Any]] | None = None,
 ) -> str:
     """Generate an insurer-specific pre-authorization letter draft (never claims approval)."""
-    missing_str = ", ".join(missing_fields) if missing_fields else "None"
+    missing_str = _missing_fields_text(missing_fields) if missing_fields else "None"
+    if findings is None:
+        findings = ["Complete tear of the anterior cruciate ligament (ACL)", "Medial meniscus tear"]
+    if line_items is None:
+        line_items = [
+        {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
+        {"code": "29881", "description": "Arthroscopy, knee, surgical; with meniscectomy", "amount_rupees": 100000},
+    ]
+    procedure_lines = "\n".join(
+        "- CPT {code}: {description} - {amount}".format(
+            code=item.get("code") or "MISSING",
+            description=item.get("description") or "MISSING",
+            amount=paise_to_inr_str(int(item["amount_rupees"]) * 100)
+            if item.get("amount_rupees") is not None else "MISSING",
+        )
+        for item in line_items
+    ) or "MISSING (no validated procedure line items)"
     return (
         f"PRE-AUTHORIZATION REQUEST (DRAFT)\n"
         f"Date: {date.today().isoformat()}\n"
         f"To: {insurer} ({designation.upper()} coverage per configured mock rule)\n"
         f"Patient: {patient_name}\n"
-        f"Diagnosis: Complete ACL tear; medial meniscus tear (ICD-10: MISSING)\n"
-        f"Requested Procedures: CPT 29888 (ACL reconstruction), CPT 29881 (Knee arthroscopy with meniscectomy)\n"
-        f"Estimated Total Cost: {paise_to_inr_str(estimated_total_paise)}\n"
-        f"Treating Surgeon: MISSING | Hospital: MISSING\n"
+        f"Clinical Findings: {'; '.join(findings) if findings else 'MISSING'}\n"
+        f"ICD-10: MISSING (not supplied in the provided documents)\n"
+        f"Requested Procedures:\n{procedure_lines}\n"
+        f"Estimated Total Cost: {paise_to_inr_str(estimated_total_paise) if estimated_total_paise is not None else 'MISSING'}\n"
+        f"Member ID: MISSING | Treating Surgeon: MISSING | Hospital: MISSING\n"
         f"Attachments: MRI report, Surgeon estimate\n"
         f"Missing Information: {missing_str}\n"
         f"Status: DRAFT (not submitted; not approved)\n"
     )
+
+
+def build_preauth_letter_pdf(
+    insurer: str,
+    designation: str,
+    patient_name: str,
+    estimated_total_paise: int | None,
+    missing_fields: List[str],
+    findings: List[str] | None = None,
+    line_items: List[Dict[str, Any]] | None = None,
+) -> bytes:
+    """Render a professional, insurer-specific draft PDF in memory."""
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    if findings is None:
+        findings = [
+            "Complete tear of the anterior cruciate ligament (ACL)",
+            "Medial meniscus tear",
+        ]
+    if line_items is None:
+        line_items = [
+            {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
+            {"code": "29881", "description": "Arthroscopy, knee, surgical; with meniscectomy", "amount_rupees": 100000},
+        ]
+    buffer = BytesIO()
+    document = SimpleDocTemplate(
+        buffer, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
+        topMargin=16 * mm, bottomMargin=16 * mm,
+        title="{} pre-authorization draft".format(insurer),
+        author="DuCO-Agent synthetic demo",
+    )
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "LetterTitle", parent=styles["Title"], fontName="Helvetica-Bold",
+        fontSize=17, leading=21, alignment=TA_LEFT, textColor=colors.HexColor("#17324d"),
+        spaceAfter=4 * mm,
+    )
+    body_style = ParagraphStyle(
+        "LetterBody", parent=styles["BodyText"], fontName="Helvetica",
+        fontSize=9.5, leading=13, textColor=colors.HexColor("#243447"), spaceAfter=2.2 * mm,
+    )
+    small_style = ParagraphStyle(
+        "LetterSmall", parent=body_style, fontSize=8, leading=10,
+        textColor=colors.HexColor("#586879"),
+    )
+
+    story = [
+        Paragraph("PRE-AUTHORIZATION REQUEST", title_style),
+        Paragraph("DRAFT - NOT SUBMITTED - NOT APPROVED", ParagraphStyle(
+            "DraftBanner", parent=body_style, fontName="Helvetica-Bold", fontSize=10,
+            textColor=colors.HexColor("#8b3b18"), backColor=colors.HexColor("#fff1e7"),
+            borderPadding=7, spaceAfter=5 * mm,
+        )),
+        Paragraph("Date: {}".format(date.today().isoformat()), small_style),
+        Paragraph("To: {} ({})".format(escape(insurer), escape(designation.title()) + " coverage per fictional mock configuration"), body_style),
+        Paragraph("Patient: {}".format(escape(patient_name)), body_style),
+        HRFlowable(width="100%", thickness=0.7, color=colors.HexColor("#d6dee7"), spaceBefore=1 * mm, spaceAfter=3 * mm),
+        Paragraph("Clinical information", styles["Heading2"]),
+    ]
+    for finding in findings or []:
+        story.append(Paragraph("- {}".format(escape(finding)), body_style))
+    if not findings:
+        story.append(Paragraph("MISSING - no clinical findings were extracted", body_style))
+    story.extend([
+        Paragraph("ICD-10: MISSING - not supplied in the provided documents", body_style),
+        Spacer(1, 2 * mm),
+        Paragraph("Requested procedures", styles["Heading2"]),
+    ])
+    rows = [["CPT", "Procedure", "Estimated amount (INR)"]]
+    for item in line_items or []:
+        amount = item.get("amount_rupees")
+        rows.append([
+            escape(str(item.get("code") or "MISSING")),
+            Paragraph(escape(str(item.get("description") or "MISSING")), body_style),
+            Paragraph("INR {:,}".format(int(amount)) if amount is not None else "MISSING", body_style),
+        ])
+    if len(rows) == 1:
+        rows.append(["MISSING", "No validated procedure line items", "MISSING"])
+    procedures = Table(rows, colWidths=[23 * mm, 103 * mm, 42 * mm], repeatRows=1, hAlign="LEFT")
+    procedures.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eaf0f6")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#17324d")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8.5),
+        ("LEADING", (0, 0), (-1, -1), 11),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#ccd5df")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.extend([
+        Spacer(1, 2 * mm), procedures,
+        Spacer(1, 3 * mm),
+        Paragraph("Estimated total: {}".format(
+            "INR {:,}".format(int(estimated_total_paise / 100)) if estimated_total_paise is not None else "MISSING"
+        ), ParagraphStyle(
+            "Total", parent=body_style, fontName="Helvetica-Bold", fontSize=11,
+            textColor=colors.HexColor("#176343"), spaceBefore=1 * mm,
+        )),
+        Paragraph("Member ID: MISSING", body_style),
+        Paragraph("Treating surgeon: MISSING", body_style),
+        Paragraph("Hospital: MISSING", body_style),
+        Paragraph("Attachments: MRI report and surgeon estimate (synthetic demo documents)", body_style),
+        Paragraph("Missing information", styles["Heading2"]),
+        Paragraph(escape(_missing_fields_text(missing_fields)) if missing_fields else "None", body_style),
+        Spacer(1, 3 * mm),
+        HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#d6dee7"), spaceBefore=1 * mm, spaceAfter=2 * mm),
+        Paragraph("This is a fictional mock-policy draft for assessment purposes. It is not a coverage determination, submission, or approval.", small_style),
+    ])
+    document.build(story)
+    return buffer.getvalue()
 
 
 def build_audio_briefing_transcript(
@@ -39,18 +193,102 @@ def build_audio_briefing_transcript(
     """Generate a plain-language audio briefing transcript grounded in validated calculations."""
     prim = aarav_calc.get("primary", {})
     sec = aarav_calc.get("secondary", {})
-    oop = paise_to_inr_str(aarav_calc.get("patient_responsibility_paise", 0))
-    prim_pay = paise_to_inr_str(prim.get("payment_paise", 0))
-    sec_pay = paise_to_inr_str(sec.get("payment_paise", 0))
-    billed = paise_to_inr_str(aarav_calc.get("billed_paise", 0))
+
+    def amount(value: Any) -> str:
+        return paise_to_inr_str(value) if isinstance(value, int) and not isinstance(value, bool) else "cannot be determined"
+
+    def status_word(calculation: Dict[str, Any]) -> str:
+        status = calculation.get("status")
+        if status == "confirmed":
+            return "confirmed"
+        if status == "estimated":
+            return "estimated"
+        return "not available"
+
+    def payer(slot: Dict[str, Any], label: str) -> str:
+        name = slot.get("insurer")
+        payment = slot.get("payment_paise")
+        if (
+            not name
+            or not isinstance(payment, int)
+            or isinstance(payment, bool)
+            or aarav_calc.get("status") not in {"estimated", "confirmed"}
+        ):
+            return "{} payment cannot be determined from the available policy information.".format(label)
+        return "{} is the {} insurer and is {} to pay {}.".format(
+            name, label.lower(), status_word(aarav_calc), amount(payment)
+        )
+
+    patient_oop = aarav_calc.get("patient_responsibility_paise")
+    priya_billed = amount(priya_calc.get("billed_paise"))
+    priya_missing = priya_calc.get("missing_fields") or ["required diagnosis and coverage information"]
+    missing_text = ", ".join(str(value).replace("_", " ") for value in priya_missing)
 
     return (
-        f"Hello Aarav and Priya. Here is your dual-coverage summary based on fictional mock policy rules. "
-        f"For Aarav's knee surgery estimated at {billed}, {prim.get('insurer')} is primary and is estimated to pay {prim_pay}. "
-        f"{sec.get('insurer')} is secondary and is estimated to pay {sec_pay}. "
-        f"Your estimated out-of-pocket cost for the surgery is {oop}. "
-        f"For Priya's physical therapy invoice of {paise_to_inr_str(priya_calc.get('billed_paise', 0))}, "
-        f"the final out-of-pocket amount cannot be determined yet because the ICD-10 diagnosis code and PT coverage rules are missing. "
-        f"Two pre-authorization letter drafts have been prepared for Insurer1 and Insurer2; neither is approved yet. "
-        f"Next step: supply the missing surgeon, hospital, and ICD-10 details before submitting."
+        "Hello Aarav and Priya. This summary uses fictional mock policy rules. "
+        "Aarav's surgery billed amount is {} ({}). {} {} "
+        "Patient responsibility is {}. "
+        "Priya's physical therapy invoice is {}. Her patient responsibility cannot be determined because {} are missing. "
+        "Pre-authorization documents are drafts only; they have not been submitted or approved. "
+        "Next, provide the missing information before any request is submitted."
+    ).format(
+        amount(aarav_calc.get("billed_paise")),
+        status_word(aarav_calc), payer(prim, "Primary"), payer(sec, "Secondary"),
+        amount(patient_oop) if aarav_calc.get("status") in {"estimated", "confirmed"} else "cannot be determined",
+        priya_billed, missing_text,
     )
+
+
+@dataclass(frozen=True)
+class SynthesizedAudio:
+    """Raw audio bytes and truthful format metadata supplied by an injected provider."""
+
+    content: bytes
+    mime_type: str
+    file_extension: str
+
+
+class TextToSpeechProvider(Protocol):
+    """Provider contract; no concrete external provider is selected by this project."""
+
+    def synthesize(self, transcript: str) -> SynthesizedAudio: ...
+
+
+def build_audio_briefing_response(
+    aarav_calc: Dict[str, Any],
+    priya_calc: Dict[str, Any],
+    provider: Optional[TextToSpeechProvider] = None,
+) -> Dict[str, Any]:
+    """Return a transcript and truthful audio metadata, using only an injected provider."""
+    transcript = build_audio_briefing_transcript(aarav_calc, priya_calc)
+    if provider is None:
+        return {
+            "transcript": transcript,
+            "transcript_available": bool(transcript),
+            "audio_available": False,
+            "audio_mime_type": None,
+            "audio_format": None,
+            "audio_data": None,
+            "audio_encoding": None,
+            "audio_reason": "No approved TTS provider is configured; OD-16 remains open.",
+        }
+    audio = provider.synthesize(transcript)
+    if (
+        not audio.content
+        or not audio.mime_type.startswith("audio/")
+        or not audio.mime_type.partition("/")[2].strip()
+    ):
+        raise ValueError("TTS provider returned an empty or non-audio payload")
+    extension = audio.file_extension.lower().lstrip(".")
+    if not extension.isalnum():
+        raise ValueError("TTS provider returned an invalid audio format")
+    return {
+        "transcript": transcript,
+        "transcript_available": bool(transcript),
+        "audio_available": True,
+        "audio_mime_type": audio.mime_type,
+        "audio_format": extension,
+        "audio_data": audio.content,
+        "audio_encoding": "base64",
+        "audio_reason": None,
+    }

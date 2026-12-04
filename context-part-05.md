@@ -158,7 +158,7 @@ Demo tip: include at least one deliberately induced failure per branch (low-conf
 | OD-13 | Data retention, encryption mechanism, third-party provider data terms | |
 | OD-14 | Authentication/authorization approach | |
 | OD-15 | Repository initialization, remote, and branch-protection setup | |
-| OD-16 | TTS provider and voice/language (English only? Hindi?) | |
+| OD-16 | TTS provider and voice/language remain open; no provider, voice, or language is approved/configured. Keep synthesis disabled and return transcript-only by default. | No external TTS configuration found (2026-12-04); no provider or audio synthesis is enabled. |
 | OD-17 | Final package for pure business logic under `backend/` (`services/` vs `domain/`), reconciling §18.2a and §18.2b | Record here once chosen |
 | OD-18 | Order in which Aarav's and Priya's claims consume shared per-policy deductible and limits, and the exact carry-over rule | Affects rubric item on deductible rollovers |
 

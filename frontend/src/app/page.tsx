@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { buildCostFlow, type CostFlowStatus } from "./costFlow";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE || "http://localhost:8000";
 
@@ -25,6 +26,71 @@ interface CaseState {
   audit: Array<{ ts: string; node: string; event_type: string; details: string }>;
 }
 
+const flowStatusStyle: Record<CostFlowStatus, string> = {
+  estimated: "bg-blue-50 text-blue-800 border-blue-200",
+  pending: "bg-amber-50 text-amber-900 border-amber-300",
+  confirmed: "bg-emerald-50 text-emerald-800 border-emerald-200",
+  cannot_determine: "bg-slate-100 text-slate-700 border-slate-300",
+};
+
+function CostFlowView({
+  title,
+  calculation,
+  workflowStatus,
+}: {
+  title: string;
+  calculation: Record<string, any>;
+  workflowStatus: string;
+}) {
+  const stages = buildCostFlow(calculation, workflowStatus);
+  const tableCaption = `${title} values and calculation status`;
+
+  return (
+    <section aria-label={title} className="space-y-3">
+      <h3 className="font-semibold text-sm">{title}</h3>
+      <ol className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {stages.map((stage, index) => (
+          <li key={stage.key} className={`relative rounded-lg border p-3 ${flowStatusStyle[stage.status]}`}>
+            <div className="text-xs font-semibold min-h-8">{stage.label}</div>
+            <div className="text-lg font-bold">
+              {stage.amountPaise === null ? "Cannot be determined" : formatINR(stage.amountPaise)}
+            </div>
+            <span className="mt-2 inline-flex rounded-full border border-current/20 px-2 py-0.5 text-[11px] font-medium capitalize">
+              {stage.status.replaceAll("_", " ")}
+            </span>
+            <span className="sr-only">{stage.detail}</span>
+            {index < stages.length - 1 && (
+              <span aria-hidden="true" className="hidden lg:block absolute -right-3 top-1/2 z-10 text-slate-400">→</span>
+            )}
+          </li>
+        ))}
+      </ol>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-slate-700 underline underline-offset-2">View values as a table</summary>
+        <table className="mt-3 w-full border-collapse text-left text-sm">
+          <caption className="sr-only">{tableCaption}</caption>
+          <thead>
+            <tr className="border-b border-slate-300 text-xs text-slate-600">
+              <th scope="col" className="py-2 pr-3">Stage</th>
+              <th scope="col" className="py-2 pr-3">Amount</th>
+              <th scope="col" className="py-2">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stages.map((stage) => (
+              <tr key={stage.key} className="border-b border-slate-200">
+                <th scope="row" className="py-2 pr-3 font-medium">{stage.label}</th>
+                <td className="py-2 pr-3">{stage.amountPaise === null ? "Cannot be determined" : formatINR(stage.amountPaise)}</td>
+                <td className="py-2 capitalize">{stage.status.replaceAll("_", " ")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </section>
+  );
+}
+
 export default function DashboardPage() {
   const [caseState, setCaseState] = useState<CaseState | null>(null);
   const [loading, setLoading] = useState(false);
@@ -33,7 +99,14 @@ export default function DashboardPage() {
   const [simMismatch, setSimMismatch] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
-  const [audioTranscript, setAudioTranscript] = useState<string | null>(null);
+  const [audioBriefing, setAudioBriefing] = useState<{
+    transcript: string;
+    transcript_available: boolean;
+    audio_available: boolean;
+    audio_mime_type: string | null;
+    audio_data: string | null;
+    audio_reason: string | null;
+  } | null>(null);
 
   async function runScenario() {
     setLoading(true);
@@ -130,8 +203,7 @@ export default function DashboardPage() {
     if (!caseState) return;
     const res = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/audio`);
     if (res.ok) {
-      const data = await res.json();
-      setAudioTranscript(data.transcript);
+      setAudioBriefing(await res.json());
     }
   }
 
@@ -240,34 +312,7 @@ export default function DashboardPage() {
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">Total Billed</div>
-                    <div className="text-lg font-bold">{formatINR(aaravCalc.billed_paise)}</div>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">
-                      Primary ({aaravCalc.primary?.insurer})
-                    </div>
-                    <div className="text-lg font-bold text-emerald-700">
-                      {formatINR(aaravCalc.primary?.payment_paise)}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">
-                      Secondary ({aaravCalc.secondary?.insurer})
-                    </div>
-                    <div className="text-lg font-bold text-emerald-700">
-                      {formatINR(aaravCalc.secondary?.payment_paise)}
-                    </div>
-                  </div>
-                  <div className="p-3 bg-slate-50 rounded border border-slate-100">
-                    <div className="text-slate-500 text-xs">Patient Out-of-Pocket</div>
-                    <div className="text-lg font-bold text-slate-900">
-                      {formatINR(aaravCalc.patient_responsibility_paise)}
-                    </div>
-                  </div>
-                </div>
+                <CostFlowView title="Aarav cost flow" calculation={aaravCalc} workflowStatus={caseState.status} />
               </section>
             )}
 
@@ -285,6 +330,7 @@ export default function DashboardPage() {
                   Billed: {formatINR(priyaCalc.billed_paise)} — Final OOP cannot be determined.
                   Missing: {(priyaCalc.missing_fields || []).join(", ")}
                 </p>
+                <CostFlowView title="Priya cost flow" calculation={priyaCalc} workflowStatus={caseState.status} />
               </section>
             )}
 
@@ -312,6 +358,12 @@ export default function DashboardPage() {
                       >
                         View Draft Letter
                       </button>
+                      <a
+                        href={`${API_BASE}/api/cases/${caseState.case_id}/letters/${encodeURIComponent(pa.insurer)}/pdf`}
+                        className="mt-2 ml-2 inline-block px-3 py-1 border border-slate-300 text-xs rounded hover:bg-white"
+                      >
+                        Download PDF
+                      </a>
                     </div>
                   ))}
                 </div>
@@ -340,13 +392,29 @@ export default function DashboardPage() {
                     onClick={fetchAudioTranscript}
                     className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-800"
                   >
-                    Generate Briefing Transcript
+                    Generate Patient Briefing
                   </button>
                 </div>
-                {audioTranscript && (
-                  <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded border border-slate-200">
-                    {audioTranscript}
-                  </p>
+                {audioBriefing && (
+                  <div className="space-y-3">
+                    <p role="status" className="text-xs text-slate-600">
+                      {audioBriefing.transcript_available ? "Transcript available." : "Transcript unavailable."}{" "}
+                      {audioBriefing.audio_available
+                        ? `Audio available (${audioBriefing.audio_mime_type}).`
+                        : `Audio unavailable. ${audioBriefing.audio_reason || "No approved provider is configured."}`}
+                    </p>
+                    <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded border border-slate-200">
+                      {audioBriefing.transcript}
+                    </p>
+                    {audioBriefing.audio_available && audioBriefing.audio_data && audioBriefing.audio_mime_type && (
+                      <audio
+                        controls
+                        preload="none"
+                        aria-label="Patient audio briefing"
+                        src={`data:${audioBriefing.audio_mime_type};base64,${audioBriefing.audio_data}`}
+                      />
+                    )}
+                  </div>
                 )}
               </section>
             )}

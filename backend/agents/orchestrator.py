@@ -232,7 +232,10 @@ def run_case_workflow(
                     "stated_total_paise": 45000000 if not simulate_total_mismatch else 40000000,
                     "computed_total_paise": 45000000,
                     "cpts": ["29888", "29881"],
-                    "diagnoses": [{"text": "Complete ACL tear; medial meniscus tear", "icd10": None, "provenance": "extracted"}],
+                    "diagnoses": [
+                        {"text": "Complete tear of the anterior cruciate ligament (ACL)", "icd10": None, "provenance": "extracted"},
+                        {"text": "Medial meniscus tear", "icd10": None, "provenance": "extracted"},
+                    ],
                 },
                 {
                     "claim_id": "CLM-PRIYA-PT",
@@ -385,24 +388,27 @@ def run_case_workflow(
     # 5. Pre-Auth Letter Drafts (never claims approval)
     if state.current_node == "preauth_drafts":
         aarav_billed = next((claim.get("billed_paise") for claim in state.claims if claim.get("claim_id") == "CLM-AARAV-ACL"), 45000000)
-        if aarav_billed is None:
-            aarav_billed = 0
+        missing_amount = aarav_billed is None
+        total_label = "MISSING" if missing_amount else "₹{:,.0f}".format(aarav_billed / 100)
+        aarav_missing_fields = ["icd10", "member_id", "surgeon", "hospital"]
+        if missing_amount:
+            aarav_missing_fields.append("estimated_total")
         state.preauth = [
             {
                 "insurer": "Insurer2",
                 "coverage_designation": "primary",
                 "status": "draft",
                 "status_source": "none",
-                "missing_fields": ["icd10", "surgeon", "hospital"],
-                "letter_summary": "Pre-auth draft for Insurer2 (Plan B, Primary) - Aarav Sen ACL reconstruction, est. ₹{:,.0f}. Missing: ICD-10, surgeon, hospital.".format(aarav_billed / 100),
+                "missing_fields": aarav_missing_fields,
+                "letter_summary": "Pre-auth draft for Insurer2 (Plan B, Primary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
             },
             {
                 "insurer": "Insurer1",
                 "coverage_designation": "secondary",
                 "status": "draft",
                 "status_source": "none",
-                "missing_fields": ["icd10", "surgeon", "hospital"],
-                "letter_summary": "Pre-auth draft for Insurer1 (Plan A, Secondary) - Aarav Sen ACL reconstruction, est. ₹{:,.0f}. Missing: ICD-10, surgeon, hospital.".format(aarav_billed / 100),
+                "missing_fields": aarav_missing_fields,
+                "letter_summary": "Pre-auth draft for Insurer1 (Plan A, Secondary) - Aarav Sen ACL reconstruction, est. {}. Missing: ICD-10, member ID, surgeon, hospital.".format(total_label),
             },
         ]
         state.plan[4].status = "done"
