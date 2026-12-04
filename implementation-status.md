@@ -85,6 +85,8 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 | 2026-12-04 | `feature/audio-briefing` | `feat: add transcript-first TTS provider interface` (`de0372b`) | Yes | #22 open (stacked on #20) | Full backend runner 42 passed, 1 skipped, 0 failed; frontend TypeScript check passed; OD-16 remains open |
 | 2026-12-04 | `feature/audio-briefing` | `docs: align feature sequence with stacked PR workflow` (`858349a`) | Yes | #22 open (stacked on #20) | Updated `rules.md` and `sequence.md` to reflect the user's continuous feature-by-feature PR cadence |
 | 2026-12-04 | `chore/integration-demo` | `chore: complete integration demo readiness` (`4126b04`) | Yes | #24 open (stacked on #22) | 43 backend checks passed, 1 optional Tesseract check skipped; cost-flow test, TypeScript, live API/PDF/audio/HITL smoke and Chrome review passed |
+| 2026-12-04 | `chore/integration-demo` | `docs: record final integration PR and checks` (`d6888b0`) | Yes | #24 open (stacked on #22) | Recorded final verification and PR state |
+| 2026-12-04 | `chore/integration-demo` | `docs: clarify estimate and HITL demo steps` (`22fd633`) | Yes | #24 open (stacked on #22) | Added the `450000` total prompt guidance, missing-MRI recovery, and checkpoint-specific instructions |
 
 ## 6. Test status
 
