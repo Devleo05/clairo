@@ -178,7 +178,7 @@ try {
 
   if (verifySpeech) {
     const [response] = await Promise.all([
-      page.waitForResponse((result) => result.url().endsWith("/audio")),
+      page.waitForResponse((result) => new URL(result.url()).pathname.endsWith("/audio")),
       page.getByRole("button", { name: "Generate Patient Briefing" }).click(),
     ]);
     const briefing = await response.json();

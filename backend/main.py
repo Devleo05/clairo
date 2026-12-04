@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.api.audio_voices import router as audio_router
 from backend.api.cases import router as cases_router
 from backend.api.mock_insurers import router as mock_insurers_router
 from backend.services.azure_speech import AzureSpeechProvider, DEFAULT_VOICE
@@ -37,6 +38,7 @@ app.add_middleware(
 
 app.include_router(mock_insurers_router)
 app.include_router(cases_router)
+app.include_router(audio_router)
 
 @app.get("/")
 def root():

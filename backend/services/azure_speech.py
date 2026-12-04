@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from html import escape
+from functools import lru_cache
 from io import BytesIO
 import re
 import wave
@@ -13,7 +14,9 @@ from backend.services.outputs import SpeechUnavailable, SynthesizedAudio
 
 
 DEFAULT_VOICE = "en-IN-NeerjaNeural"
-_ALLOWED_VOICES = {DEFAULT_VOICE, "en-IN-PrabhatNeural"}
+def _indian_neural(voice: str) -> bool:
+    return bool(re.fullmatch(r"en-IN-[A-Za-z0-9]+Neural", voice))
+
 # Pin the original tracked fixtures. A similarly named or locally replaced file is not trusted.
 _SYNTHETIC_INPUTS = {
     ("aarav_mri_report.pdf", "16b135edac2a2a676dee42f39146fc8e4869031d53a29d6bc4bd11ca0050cc3e"),
@@ -50,11 +53,33 @@ class AzureSpeechProvider:
     key: str = field(repr=False)
     voice: str = DEFAULT_VOICE
 
+    @property
+    def configured(self) -> bool:
+        return bool(self.key and re.fullmatch(r"[a-z][a-z0-9]{1,30}", self.region))
+
+    @lru_cache(maxsize=4)
+    def discover(self) -> tuple[dict, ...]:
+        if not self.configured:
+            raise SpeechUnavailable("Configure Azure Speech to list neural voices.")
+        endpoint = f"https://{self.region}.tts.speech.microsoft.com/cognitiveservices/voices/list"
+        try:
+            with httpx.Client(timeout=8, follow_redirects=False, trust_env=False) as client:
+                response = client.get(endpoint, headers={"Ocp-Apim-Subscription-Key": self.key})
+                response.raise_for_status()
+                return tuple(
+                    {"id": entry["ShortName"], "name": entry["DisplayName"], "locale": entry["Locale"],
+                     "gender": entry.get("Gender", "")}
+                    for entry in response.json()
+                    if entry.get("VoiceType") == "Neural" and _indian_neural(entry.get("ShortName", ""))
+                )
+        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise SpeechUnavailable("Azure voice discovery is unavailable. Check the configuration or try again.") from exc
+
     def synthesize(self, transcript: str) -> SynthesizedAudio:
-        if not self.key or not re.fullmatch(r"[a-z][a-z0-9]{1,30}", self.region):
+        if not self.configured:
             raise SpeechUnavailable("Azure Speech needs AZURE_SPEECH_KEY and a valid AZURE_SPEECH_REGION.")
-        if self.voice not in _ALLOWED_VOICES:
-            raise SpeechUnavailable("Choose en-IN-NeerjaNeural or en-IN-PrabhatNeural for Azure Speech.")
+        if not _indian_neural(self.voice):
+            raise SpeechUnavailable("Choose an Indian English neural voice for Azure Speech.")
 
         endpoint = f"https://{self.region}.tts.speech.microsoft.com/cognitiveservices/v1"
         headers = {

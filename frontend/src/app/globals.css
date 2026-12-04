@@ -312,3 +312,9 @@ select, .input-field input { color: var(--ink); background: var(--surface); bord
 .briefing-options input { width: clamp(2.35rem, 12vw, 5rem); }
 .transcript summary { font-weight: 700; cursor: pointer; }
 .transcript p { margin-top: .45rem; }
+
+.voice-picker { display: grid; gap: .35rem; margin-top: .8rem; }
+.voice-picker-row { display: flex; align-items: end; gap: .45rem; }
+.voice-picker .select-control { min-width: 0; }
+.voice-picker select { min-width: 0; max-width: min(100%, 25rem); }
+.voice-picker .player-button { min-width: 38px; padding-inline: .45rem; flex: none; }

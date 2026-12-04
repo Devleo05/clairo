@@ -17,7 +17,7 @@ page.on("pageerror", (error) => errors.push(error.message));
 
 async function generateBriefing() {
   const [response] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith("/audio")),
+    page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/audio")),
     page.getByRole("button", { name: "Generate Patient Briefing" }).click(),
   ]);
   assert.equal(response.status(), 200);

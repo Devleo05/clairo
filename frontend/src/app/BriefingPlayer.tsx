@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 import Icon, { type IconName } from "./Icon";
 
 export interface Briefing {
@@ -29,8 +29,11 @@ function PlayerButton({ name, icon, action, primary }: {
   );
 }
 
-export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
-  const audioRef = useRef<HTMLAudioElement>(null);
+export default function BriefingPlayer({ briefing, audioRef, onPlay }: {
+  briefing: Briefing;
+  audioRef: RefObject<HTMLAudioElement | null>;
+  onPlay: () => void;
+}) {
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -46,7 +49,7 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
   useEffect(() => {
     const audio = audioRef.current;
     return () => { audio?.pause(); };
-  }, []);
+  }, [audioRef]);
 
   async function play(replay = false) {
     const audio = audioRef.current;
@@ -66,21 +69,27 @@ export default function BriefingPlayer({ briefing }: { briefing: Briefing }) {
       <p role="status" className="muted">
         {mediaError ? "This browser could not decode the audio. The transcript is available." :
           source ? (playing ? "Playing briefing." : "Audio ready.") :
-          briefing.audio_reason || "Audio unavailable. Open Transcript below."}
+          "Audio unavailable. Open Transcript below."}
       </p>
       {source && briefing.audio_provider && (
         <p className="muted text-xs">
           Voice: {briefing.audio_voice || "unspecified"} · {briefing.audio_provider}
           {briefing.audio_fallback && " · Offline fallback"}
-          {briefing.audio_fallback_reason && <span className="block">{briefing.audio_fallback_reason}</span>}
+
         </p>
+      )}
+      {(briefing.audio_fallback_reason || briefing.audio_reason) && (
+        <details className="disclosure">
+          <summary>Audio details</summary>
+          <p className="muted">{briefing.audio_fallback_reason || briefing.audio_reason}</p>
+        </details>
       )}
       {source && (
         <audio ref={audioRef} preload="metadata" aria-label="Patient audio briefing" src={source}
           onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
           onTimeUpdate={(event) => setPosition(event.currentTarget.currentTime)}
           onVolumeChange={({ currentTarget }) => { setVolume(currentTarget.volume); setMuted(currentTarget.muted); }}
-          onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)}
+          onPlay={() => { setPlaying(true); onPlay(); }} onPause={() => setPlaying(false)}
           onEnded={() => setPlaying(false)} onError={() => { setPlaying(false); setMediaError(true); }} />
       )}
       {source && !mediaError && (

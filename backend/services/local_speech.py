@@ -1,6 +1,8 @@
 """Offline Windows speech synthesis for the synthetic demo."""
 from array import array
 import base64
+from dataclasses import dataclass
+from functools import lru_cache
 from io import BytesIO
 import json
 import re
@@ -15,7 +17,8 @@ from backend.services.outputs import SpeechUnavailable, SynthesizedAudio
 _SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
-$text = [Console]::In.ReadToEnd()
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$request = [Console]::In.ReadToEnd() | ConvertFrom-Json
 Add-Type -AssemblyName System.Speech
 $speech = [System.Speech.Synthesis.SpeechSynthesizer]::new()
 $stream = [IO.MemoryStream]::new()
@@ -23,15 +26,28 @@ try {
     $voices = @($speech.GetInstalledVoices() | Where-Object {
         $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'en'
     } | Sort-Object @{ Expression = { $_.VoiceInfo.Culture.Name -ne 'en-IN' } },
+        @{ Expression = { $_.VoiceInfo.Name -ne 'Microsoft Heera' } },
         @{ Expression = { $_.VoiceInfo.Name -notmatch 'Natural|Neural' } },
         @{ Expression = { $_.VoiceInfo.Name } })
-    if ($voices.Count -eq 0) { throw 'No English speech voice is available' }
+    if ($request.mode -eq 'list') {
+        $catalog = @($voices | ForEach-Object {
+            $voice = $_.VoiceInfo
+            @{ id = $voice.Id; name = $voice.Name; locale = $voice.Culture.Name; gender = [string]$voice.Gender }
+        })
+        [Console]::Out.Write((ConvertTo-Json -InputObject $catalog -Compress))
+        return
+    }
+    if ($request.voice_id) {
+        $voices = @($voices | Where-Object { $_.VoiceInfo.Id -ceq $request.voice_id })
+    }
+    if ($voices.Count -eq 0) { throw 'Requested English speech voice is unavailable' }
     $speech.SelectVoice($voices[0].VoiceInfo.Name)
+    if ($speech.Voice.Id -cne $voices[0].VoiceInfo.Id) { throw 'Unexpected voice substitution' }
     $selected = @{ name = $speech.Voice.Name; id = $speech.Voice.Id } | ConvertTo-Json -Compress
     $speech.Rate = -1
     $speech.SetOutputToWaveStream($stream)
     $prompt = [System.Speech.Synthesis.PromptBuilder]::new($voices[0].VoiceInfo.Culture)
-    $sections = @($text -split "\r?\n" | Where-Object { $_.Trim() })
+    $sections = @($request.text -split "\r?\n" | Where-Object { $_.Trim() })
     for ($i = 0; $i -lt $sections.Count; $i++) {
         if ($i -gt 0) { $prompt.AppendBreak([TimeSpan]::FromMilliseconds(360)) }
         $prompt.AppendText($sections[$i])
@@ -90,29 +106,50 @@ def speech_sections(transcript: str) -> str:
     )
 
 
+def _speech_executables():
+    if sys.platform == "win32":
+        for name in ("pwsh.exe", "powershell.exe"):
+            if executable := shutil.which(name):
+                yield executable
+
+
+def _invoke(executable: str, request: dict, timeout: int) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", _ENCODED_SCRIPT],
+        input=json.dumps(request, ensure_ascii=False).encode("utf-8"), capture_output=True,
+        timeout=timeout, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+
+
+@lru_cache(maxsize=1)
+def installed_windows_voices() -> tuple[dict, ...]:
+    """Discover enabled voices through the same engines used to synthesize audio."""
+    for executable in _speech_executables():
+        try:
+            if voices := json.loads(_invoke(executable, {"mode": "list"}, 5).stdout):
+                return tuple(voices)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            continue
+    return ()
+
+
+@dataclass(frozen=True)
 class WindowsSpeechProvider:
     """Turn validated briefing text into a PCM WAV using an installed English SAPI voice."""
 
-    def synthesize(self, transcript: str) -> SynthesizedAudio:
-        if sys.platform != "win32":
-            raise RuntimeError("Windows Speech requires a Windows backend host")
-        # PowerShell 7 can expose OneCore voices unavailable to Windows PowerShell 5.1.
-        for name in ("pwsh.exe", "powershell.exe"):
-            executable = shutil.which(name)
-            if executable:
-                try:
-                    return self._synthesize(executable, transcript)
-                except (OSError, subprocess.SubprocessError, ValueError, wave.Error, EOFError):
-                    continue
-        raise SpeechUnavailable("Windows Speech could not generate audio with the installed voices.")
+    voice_id: str | None = None
 
-    @staticmethod
-    def _synthesize(executable: str, transcript: str) -> SynthesizedAudio:
-        result = subprocess.run(
-            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", _ENCODED_SCRIPT],
-            input=speech_sections(transcript).encode("utf-8"), capture_output=True,
-            timeout=20, check=True, creationflags=subprocess.CREATE_NO_WINDOW,
-        )
+    def synthesize(self, transcript: str) -> SynthesizedAudio:
+        for executable in _speech_executables():
+            try:
+                return self._synthesize(executable, transcript)
+            except (OSError, subprocess.SubprocessError, ValueError, wave.Error, EOFError):
+                continue
+        raise SpeechUnavailable("The selected Windows voice is unavailable. Choose another offline voice.")
+
+    def _synthesize(self, executable: str, transcript: str) -> SynthesizedAudio:
+        result = _invoke(executable, {"mode": "speak", "voice_id": self.voice_id,
+                                      "text": speech_sections(transcript)}, 20)
         data = result.stdout
         if len(data) > 8 * 1024 * 1024:
             raise ValueError("Speech output exceeds the demo size limit")

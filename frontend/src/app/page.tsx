@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { buildCostFlow, type CostCalculation } from "./costFlow";
 import { financialFields, formatINR, label, type CaseDocument, type CaseState, type DocumentReview } from "./caseDashboard";
 import ReviewCheckpoint from "./ReviewCheckpoint";
 import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
+import VoicePicker, { type VoicePickerHandle } from "./VoicePicker";
 import Icon, { StatusIcon } from "./Icon";
 import ThemeToggle from "./ThemeToggle";
 import SelectedFiles from "./SelectedFiles";
@@ -114,6 +115,14 @@ export default function DashboardPage() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
   const [audioBriefing, setAudioBriefing] = useState<Briefing | null>(null);
+  const [voice, setVoice] = useState<string | null>(null);
+  const voicePicker = useRef<VoicePickerHandle>(null);
+  const briefingMedia = useRef<HTMLAudioElement>(null);
+
+  const chooseVoice = useCallback((selection: string) => {
+    setVoice(selection);
+    setAudioBriefing(null);
+  }, []);
 
   const loading = activity !== null;
   const casePath = caseState ? `/${caseState.case_id}` : "";
@@ -153,6 +162,7 @@ export default function DashboardPage() {
   function runScenario() {
     void perform(selectedFiles.length ? "Uploading and processing inputs" : "Running Sen scenario", async () => {
       setCaseState(null);
+      setVoice(null);
       setLetterModal(null);
       setAudioBriefing(null);
       const { case_id } = await api<{ case_id: string }>("", jsonPost({}));
@@ -187,13 +197,16 @@ export default function DashboardPage() {
 
   function fetchAudioTranscript() {
     void perform("Preparing briefing", async () => {
+      voicePicker.current?.stop();
       setAudioBriefing(null);
-      setAudioBriefing(await api(`${casePath}/audio`, { cache: "no-store" }));
+      const selection = voice ? `?voice=${encodeURIComponent(voice)}` : "";
+      setAudioBriefing(await api(`${casePath}/audio${selection}`, { cache: "no-store" }));
     });
   }
 
   function updateAuthorization(insurer: string, submitted: boolean) {
     void perform(submitted ? "Checking mock authorization" : "Submitting mock authorization", async () => {
+      voicePicker.current?.stop();
       setAudioBriefing(null);
       await api(`${casePath}/preauthorizations/${encodeURIComponent(insurer)}`, submitted ? undefined : jsonPost({}));
       setCaseState(await api<CaseState>(casePath));
@@ -415,11 +428,14 @@ export default function DashboardPage() {
               <section className="panel audio-panel">
                 <div className="panel-heading">
                   <h2>Patient Audio Briefing</h2>
-                  <button onClick={fetchAudioTranscript} disabled={loading} className="button primary">
+                  <button onClick={fetchAudioTranscript} disabled={loading || voice === null} className="button primary">
                     <Icon name="briefing" /> {activity === "Preparing briefing" ? "Preparing briefing…" : "Generate Patient Briefing"}
                   </button>
                 </div>
-                {audioBriefing && <BriefingPlayer briefing={audioBriefing} />}
+                <VoicePicker ref={voicePicker} apiBase={API_BASE} value={voice ?? ""} disabled={loading}
+                  onChange={chooseVoice} onPreview={() => briefingMedia.current?.pause()} />
+                {audioBriefing && <BriefingPlayer briefing={audioBriefing} audioRef={briefingMedia}
+                  onPlay={() => voicePicker.current?.stop()} />}
               </section>
             )}
 

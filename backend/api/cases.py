@@ -17,9 +17,10 @@ from backend.api.mock_insurers import PreauthRequest
 from backend.services.insurers import InsurerClient, InsurerError
 from backend.agents.orchestrator import run_case_workflow, valid_document_resolution
 from backend.models.state import AuditEvent, CaseState
+from backend.api.audio_voices import selected_voice
 from backend.services.azure_speech import AzureSpeechProvider, is_bundled_demo
 from backend.services.case_report import build_case_report, financial_summary
-from backend.services.outputs import build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
+from backend.services.outputs import SpeechUnavailable, build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
 from backend.services.document_structuring import structure_document
 from backend.services.extraction import extract_document_text, validate_upload
 
@@ -330,13 +331,20 @@ def download_case_report(case_id: str):
 
 
 @router.get("/{case_id}/audio")
-def get_audio_briefing(case_id: str, request: Request, response: Response):
+def get_audio_briefing(case_id: str, request: Request, response: Response, voice: str | None = None):
     state = _released_case(case_id)
     if len(state.calculations) < 2:
         raise HTTPException(status_code=400, detail="Calculations not yet available")
     provider = getattr(request.app.state, "tts_provider", None)
     fallback_provider = getattr(request.app.state, "tts_fallback", None)
     fallback_reason = None
+    if voice is not None:
+        fallback_provider = None
+        try:
+            provider = selected_voice(request, voice)
+        except SpeechUnavailable:
+            provider = None
+            fallback_reason = "The selected voice is unavailable. Choose another voice to generate audio."
     if isinstance(provider, AzureSpeechProvider) and not is_bundled_demo(state.documents):
         provider = None
         fallback_reason = "Azure Speech is restricted to the bundled synthetic case inputs."
