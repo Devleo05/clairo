@@ -258,7 +258,15 @@ def test_conflicting_estimate_rejects_unreconciled_correction_and_stale_checkpoi
         assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 2450000}}).status_code == 422
         assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 450000}}).status_code == 200
         assert CLIENT.post(resolve, json={"resolution": {"confirmed_total_rupees": 450000}}).status_code == 409
-        _resolve_all(state)
+        reviewed = _CASES[state.case_id].model_copy(deep=True)
+        _resolve_all(reviewed)
+        for checkpoint in reviewed.human_checkpoints:
+            if checkpoint.checkpoint_id != conflict.checkpoint_id:
+                response = CLIENT.post(
+                    f"{url}/checkpoints/{checkpoint.checkpoint_id}/resolve",
+                    json={"resolution": checkpoint.resolution},
+                )
+                assert response.status_code == 200
         assert CLIENT.post(f"{url}/run").json()["status"] == "completed"
         pdf = (ROOT / "mock_data/inputs/aarav_mri_report.pdf").read_bytes()
         assert CLIENT.post(f"{url}/documents", files={"files": ("aarav_mri_report.pdf", pdf)}).status_code == 201

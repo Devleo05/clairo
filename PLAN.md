@@ -54,7 +54,7 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 | Task | Priority and proposed branch | Acceptance tests |
 |---|---|---|
 | A · Intake, OCR and review | P0 · `feature/audited-intake` | Declare the test dependency. Generate fixtures in temp directories and run the backend gate twice with identical results and clean fixture status. On real tracked images assert exact confirmed totals and estimate CPT amounts. On scanned PDF assert an exact structured total. Use injected OCR disagreement for deterministic conflict and incorrect-sum tests, including pause, typed correction and resume. Reject invalid resolutions, stale evidence, incomplete line items, invalid/oversized/extra uploads and inconsistent patient identity. Verify invoice notes/dates or visible uncertainty, code-reference mismatch and missing ICD-10. Ingest the actual transcript, derive intents and plan, demonstrate a changed request and ensure transcript instructions cannot override validated financial facts. |
-| B · Insurer orchestration and release gates | P0 · `feature/insurer-workflow-integration` | Invoke both insurers through a typed client with auditable tool calls and bounded recovery. Exercise success, timeout, unavailable, inactive member, exclusion and conflicting rules through the case API. Calculation and drafts follow resolved payer order. Verify both CPT requirements for both insurers, separate mock submission/poll and response-backed pending/approved/rejected/clarification paths. Block all report/audio/letter paths on unsafe state and stale results. Demonstrate at least five distinct transitions with reflected validation outcomes. |
+| B · Insurer orchestration and release gates | P0 · `feature/insurer-workflow-main` | Invoke both insurers through a typed client with auditable tool calls and bounded recovery. Exercise success, timeout, unavailable, inactive member, exclusion and conflicting rules through the case API. Calculation and drafts follow resolved payer order. Verify both CPT requirements for both insurers, separate mock submission/poll and response-backed pending/approved/rejected/clarification paths. Block all report/audio/letter paths on unsafe state and stale results. Demonstrate at least five distinct transitions with reflected validation outcomes. |
 | C · COB correctness and rollover | P0 · `feature/cob-rollover` | Apply approved rules in paise to both payers. Verify per-line eligibility, exclusions, unknown benefits, deductibles, coinsurance, copay, sublimits, caps and rounding. Validate both claim results, no negative or excess payment, accurate breakdown and reconciliation. Test same-period depletion, period boundaries, retry/idempotency and unresolved claims without ledger consumption. Run unchanged or explicitly revised Sen oracle. |
 | D · Report and workflow usability | P1 · `feature/case-report-and-demo` | Browser-test four-file intake, review, run and downloads against the API. Verify combined billed ₹4,80,000, unknown household OOP, status labels, INR totals and accessible cost-flow table. Produce a consolidated §17.5 report. Inspect both PDFs against §16. Test supported browsers/viewports and keyboard operation, and enforce §17.5a iconography. |
 | E · Spoken briefing | P1 · `feature/tts-output` | Verify actual synthesized audio decodes and plays in browser. Verify transcript reflects payer order, contributions, missing data, pre-auth status and next actions. Exercise provider timeout/error and transcript-only fallback. |
@@ -73,8 +73,8 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 | Scope | State |
 |---|---|
 | Takeover audit | Complete. Review pending. |
-| A | Implemented on `feature/audited-intake`. Candidate verification recorded below. |
-| B | Awaiting review and merge of A. |
+| A | Reviewed and merged in PR #32. |
+| B | Implemented on `feature/insurer-workflow-main`. Review and merge pending. |
 | C | Blocked on fictional policy semantics. |
 | D | Pending A–C. |
 | E | Blocked on OD-16 and prerequisite integration. |
@@ -88,3 +88,14 @@ Each row is one sequential prompt and PR. Branch from updated `main` after the p
 - Accepted audit assumptions for this candidate: the built-in Sen demo retains its current plan when no transcript file is uploaded. Invoice notes and service dates use fixture-oriented extraction. Unavailable or irreconcilable clinical evidence must be replaced. Browser acceptance remains scheduled for D, and insurer and calculation defects remain scheduled for B/C.
 
 - Milestone A gate on 2026-12-04: two consecutive backend runs with real Tesseract each passed 49 checks, with zero skips or failures. Tracked fixture binaries remained unchanged and pip check passed. The candidate contains backend and test changes only.
+
+### Milestone B candidate
+
+- The case uses typed HTTP requests to both fictional insurers through an in-process ASGI transport, exercising the same mock routes without another local service. Policy, membership, eligibility, coverage, benefits, COB rules and CPT-specific requirements are validated and audited. GET requests retry transient failures once with a bounded attempt time. Mock submissions are explicit and deduplicated per case run and insurer.
+- Workflow branches block invalid insurer data and conflicting COB rules before releasing estimates, downloads or audio. Reversed rules drive both payer calculations and draft roles. Calculation invariants apply to both claims. If uploads change while lookup is in flight, the old run cannot publish.
+- Shared CPT exclusions reduce the eligible amount. Payer-specific exclusion allocation and unsupported terms return an explicit unknown until the fictional policy semantics are agreed in C. The Sen oracle and Priya's unknown responsibility remain intact.
+- Case API submission and polling use `POST/GET /api/cases/{case_id}/preauthorizations/{insurer}`. Responses track mock pending, approved, rejected and clarification states. Downloaded clinical letters remain drafts and the audio transcript reports separate mock status. Browser controls for the status workflow remain in D.
+
+- Milestone B gate on 2026-12-04: 55 backend checks passed with real OCR, zero skipped or failed. This preserves the 49 prior checks and adds six case API regressions. Pip check passed and tracked fixtures were unchanged.
+
+- The original remote branch name is occupied by historical commit `7abb304` from the previous stacked workflow. The reviewed candidate uses a distinct branch from merged main, preserving the older remote branch.

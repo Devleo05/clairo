@@ -186,8 +186,8 @@ def submit_preauth(insurer: str, req: PreauthRequest, x_mock_scenario: Optional[
 
 @router.get("/{insurer}/insurance/preauthorization/{request_id}")
 def get_preauth_status(insurer: str, request_id: str):
-    _load_insurer_policy(insurer)
-    if request_id not in _PREAUTH_STORE:
+    policy = _load_insurer_policy(insurer)
+    if request_id not in _PREAUTH_STORE or _PREAUTH_STORE[request_id]["insurer"] != policy["insurer"]:
         raise HTTPException(status_code=404, detail={"code": "PREAUTH_NOT_FOUND", "message": f"Request {request_id} not found"})
     return _PREAUTH_STORE[request_id]
 

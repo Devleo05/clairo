@@ -32,6 +32,8 @@ def build_preauth_letter_text(
     missing_fields: List[str],
     findings: List[str] | None = None,
     line_items: List[Dict[str, Any]] | None = None,
+    member_id: str = "MISSING",
+    policy_id: str = "MISSING",
 ) -> str:
     """Generate an insurer-specific pre-authorization letter draft (never claims approval)."""
     missing_str = _missing_fields_text(missing_fields) if missing_fields else "None"
@@ -60,7 +62,7 @@ def build_preauth_letter_text(
         f"ICD-10: MISSING (not supplied in the provided documents)\n"
         f"Requested Procedures:\n{procedure_lines}\n"
         f"Estimated Total Cost: {paise_to_inr_str(estimated_total_paise) if estimated_total_paise is not None else 'MISSING'}\n"
-        f"Member ID: MISSING | Treating Surgeon: MISSING | Hospital: MISSING\n"
+        f"Member ID: {member_id} | Policy ID: {policy_id} | Treating Surgeon: MISSING | Hospital: MISSING\n"
         f"Attachments: MRI report, Surgeon estimate\n"
         f"Missing Information: {missing_str}\n"
         f"Status: DRAFT (not submitted; not approved)\n"
@@ -75,6 +77,8 @@ def build_preauth_letter_pdf(
     missing_fields: List[str],
     findings: List[str] | None = None,
     line_items: List[Dict[str, Any]] | None = None,
+    member_id: str = "MISSING",
+    policy_id: str = "MISSING",
 ) -> bytes:
     """Render a professional, insurer-specific draft PDF in memory."""
     from reportlab.lib import colors
@@ -172,7 +176,8 @@ def build_preauth_letter_pdf(
             "Total", parent=body_style, fontName="Helvetica-Bold", fontSize=11,
             textColor=colors.HexColor("#176343"), spaceBefore=1 * mm,
         )),
-        Paragraph("Member ID: MISSING", body_style),
+        Paragraph(f"Member ID: {escape(member_id)}", body_style),
+        Paragraph(f"Policy ID: {escape(policy_id)}", body_style),
         Paragraph("Treating surgeon: MISSING", body_style),
         Paragraph("Hospital: MISSING", body_style),
         Paragraph("Attachments: MRI report and surgeon estimate (synthetic demo documents)", body_style),
@@ -189,6 +194,7 @@ def build_preauth_letter_pdf(
 def build_audio_briefing_transcript(
     aarav_calc: Dict[str, Any],
     priya_calc: Dict[str, Any],
+    preauth: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """Generate a plain-language audio briefing transcript grounded in validated calculations."""
     prim = aarav_calc.get("primary", {})
@@ -224,18 +230,27 @@ def build_audio_briefing_transcript(
     priya_missing = priya_calc.get("missing_fields") or ["required diagnosis and coverage information"]
     missing_text = ", ".join(str(value).replace("_", " ") for value in priya_missing)
 
+    preauth_summary = "Pre-authorization documents are drafts only; they have not been submitted or approved."
+    if preauth is not None:
+        preauth_summary = (
+            "Mock pre-authorization status: "
+            + "; ".join(f"{item['insurer']}: {item['status'].replace('_', ' ')}" for item in preauth)
+            + "."
+            if preauth else "No pre-authorization draft is available for this run."
+        )
+
     return (
         "Hello Aarav and Priya. This summary uses fictional mock policy rules. "
         "Aarav's surgery billed amount is {} ({}). {} {} "
         "Patient responsibility is {}. "
         "Priya's physical therapy invoice is {}. Her patient responsibility cannot be determined because {} are missing. "
-        "Pre-authorization documents are drafts only; they have not been submitted or approved. "
-        "Next, provide the missing information before any request is submitted."
+        "{} "
+        "Next, review the outstanding information and insurer responses."
     ).format(
         amount(aarav_calc.get("billed_paise")),
         status_word(aarav_calc), payer(prim, "Primary"), payer(sec, "Secondary"),
         amount(patient_oop) if aarav_calc.get("status") in {"estimated", "confirmed"} else "cannot be determined",
-        priya_billed, missing_text,
+        priya_billed, missing_text, preauth_summary,
     )
 
 
@@ -258,9 +273,10 @@ def build_audio_briefing_response(
     aarav_calc: Dict[str, Any],
     priya_calc: Dict[str, Any],
     provider: Optional[TextToSpeechProvider] = None,
+    preauth: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """Return a transcript and truthful audio metadata, using only an injected provider."""
-    transcript = build_audio_briefing_transcript(aarav_calc, priya_calc)
+    transcript = build_audio_briefing_transcript(aarav_calc, priya_calc, preauth)
     if provider is None:
         return {
             "transcript": transcript,

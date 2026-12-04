@@ -7,6 +7,8 @@ from typing import Any
 
 def _get_patient_role(policy: dict[str, Any], patient_name: str) -> str | None:
     """Return 'policyholder', 'dependent', or None for patient_name in policy."""
+    if "verified_role" in policy:
+        return policy["verified_role"]
     holder = policy.get("primary_policyholder", {}).get("name", "")
     if holder.lower() == patient_name.lower():
         return "policyholder"
@@ -62,7 +64,7 @@ def evaluate_cob_rules(
                 "basis": "mock_config",
                 "rule_id": rule_id,
             },
-            "rationale": f"Configured rule {rule_id} (fictional): policyholder plan is primary.",
+            "rationale": f"Configured rule {rule_id} (fictional): the plan matching the configured patient-role condition is primary.",
             "conflicts": [],
             "status": "determined",
             "requires_human_review": False,

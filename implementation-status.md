@@ -132,3 +132,7 @@ Add one row per meaningful commit/PR. Keep messages semantic.
 ## Milestone A candidate · 2026-12-04
 
 The sequential intake milestone is implemented on `feature/audited-intake`. Two consecutive backend runs each passed 49 checks with real Tesseract, zero skipped, and unchanged tracked fixture binaries. Pip check passed. See [PLAN.md](PLAN.md) for observed OCR behavior, review validation, transcript routing, and remaining acceptance gates. Milestone B awaits human review and merge of A.
+
+## Milestone B candidate · 2026-12-04
+
+Implemented typed fictional insurer lookup, reflected release gates and explicit mock pre-authorization submission and polling. The merged A baseline is preserved. The backend gate passed 55 checks with real OCR and no fixture changes. See [PLAN.md](PLAN.md) for verified behavior and the decisions deferred to C. C awaits human review and merge of B.

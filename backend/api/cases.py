@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import base64
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
+from threading import Lock
 import uuid
 
 import fitz
@@ -12,6 +13,8 @@ from pathlib import Path
 from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel
 
+from backend.api.mock_insurers import PreauthRequest
+from backend.services.insurers import InsurerClient, InsurerError
 from backend.agents.orchestrator import run_case_workflow, valid_document_resolution
 from backend.models.state import AuditEvent, CaseState
 from backend.services.outputs import build_audio_briefing_response, build_preauth_letter_pdf, build_preauth_letter_text
@@ -21,6 +24,7 @@ from backend.services.extraction import extract_document_text, validate_upload
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 
 _CASES: Dict[str, CaseState] = {}
+_CASE_WRITE_LOCK = Lock()
 MAX_FILES = 4
 MAX_TOTAL_BYTES = 25 * 1024 * 1024
 MAX_PDF_PAGES = 20
@@ -96,23 +100,25 @@ async def upload_documents(case_id: str, files: list[UploadFile] = File(...)):
             "review_required": structured["review_required"],
         })
 
-    existing = {doc["source_filename"]: doc for doc in state.documents}
-    combined = {**existing, **{record["source_filename"]: record for record in records}}
-    if len(combined) > MAX_FILES:
-        raise HTTPException(status_code=413, detail="A case accepts at most four files")
-    types = [doc["document_type"] for doc in combined.values()]
-    if len(types) != len(set(types)) or len({record["source_filename"] for record in records}) != len(records):
-        raise HTTPException(status_code=400, detail="Provide one file per document type")
-    if any(existing.get(record["source_filename"], {}).get("sha256") != record["sha256"] for record in records):
-        state = CaseState(
-            case_id=case_id, run_id=str(uuid.uuid4()), user_query=state.user_query,
-            documents=list(combined.values()), audit=state.audit,
-        )
-        state.audit.append(AuditEvent(
-            node="document_intake", event_type="validation",
-            details="Accepted document upload and reset reviews and outputs for the new evidence",
-        ))
-        _CASES[case_id] = state
+    with _CASE_WRITE_LOCK:
+        state = _CASES[case_id]
+        existing = {doc["source_filename"]: doc for doc in state.documents}
+        combined = {**existing, **{record["source_filename"]: record for record in records}}
+        if len(combined) > MAX_FILES:
+            raise HTTPException(status_code=413, detail="A case accepts at most four files")
+        types = [doc["document_type"] for doc in combined.values()]
+        if len(types) != len(set(types)) or len({record["source_filename"] for record in records}) != len(records):
+            raise HTTPException(status_code=400, detail="Provide one file per document type")
+        if any(existing.get(record["source_filename"], {}).get("sha256") != record["sha256"] for record in records):
+            state = CaseState(
+                case_id=case_id, run_id=str(uuid.uuid4()), user_query=state.user_query,
+                documents=list(combined.values()), audit=state.audit,
+            )
+            state.audit.append(AuditEvent(
+                node="document_intake", event_type="validation",
+                details="Accepted document upload and reset reviews and outputs for the new evidence",
+            ))
+            _CASES[case_id] = state
     return {"case_id": case_id, "documents": added}
 
 
@@ -121,15 +127,21 @@ def run_case(
     case_id: str,
     simulate_low_confidence: bool = False,
     simulate_total_mismatch: bool = False,
+    insurer_scenario: Literal["timeout", "error_500", "lapsed"] | None = None,
 ):
     if case_id not in _CASES:
         raise HTTPException(status_code=404, detail="Case not found")
+    base = _CASES[case_id]
     state = run_case_workflow(
-        _CASES[case_id],
+        base.model_copy(deep=True),
         simulate_low_confidence=simulate_low_confidence,
         simulate_total_mismatch=simulate_total_mismatch,
+        insurer_scenario=insurer_scenario,
     )
-    _CASES[case_id] = state
+    with _CASE_WRITE_LOCK:
+        if _CASES[case_id] is not base:
+            raise HTTPException(status_code=409, detail="Case changed during this run; reload and retry")
+        _CASES[case_id] = state
     return state.model_dump()
 
 
@@ -144,30 +156,108 @@ def get_case(case_id: str):
 def resolve_checkpoint(case_id: str, checkpoint_id: str, req: ResolveCheckpointRequest):
     if case_id not in _CASES:
         raise HTTPException(status_code=404, detail="Case not found")
-    state = _CASES[case_id]
-    for cp in state.human_checkpoints:
-        if cp.checkpoint_id == checkpoint_id:
-            if cp.status != "open":
-                raise HTTPException(status_code=409, detail="Checkpoint is already resolved")
-            if not valid_document_resolution(state, cp, req.resolution):
-                raise HTTPException(status_code=422, detail="Resolution does not match the checkpoint evidence")
-            cp.status = "resolved"
-            cp.resolution = req.resolution
-            state.status = "running"
-            state.audit.append(AuditEvent(
-                node="human_review",
-                event_type="human_action",
-                details="Resolved {} checkpoint".format(cp.type),
-            ))
-            return {"status": "resolved", "checkpoint_id": checkpoint_id}
-    raise HTTPException(status_code=404, detail="Checkpoint not found")
+    with _CASE_WRITE_LOCK:
+        state = _CASES[case_id].model_copy(deep=True)
+        for cp in state.human_checkpoints:
+            if cp.checkpoint_id == checkpoint_id:
+                if cp.status != "open":
+                    raise HTTPException(status_code=409, detail="Checkpoint is already resolved")
+                if not valid_document_resolution(state, cp, req.resolution):
+                    raise HTTPException(status_code=422, detail="Resolution does not match the checkpoint evidence")
+                cp.status = "resolved"
+                cp.resolution = req.resolution
+                state.status = "running"
+                state.audit.append(AuditEvent(
+                    node="human_review",
+                    event_type="human_action",
+                    details="Resolved {} checkpoint".format(cp.type),
+                ))
+                _CASES[case_id] = state
+                return {"status": "resolved", "checkpoint_id": checkpoint_id}
+        raise HTTPException(status_code=404, detail="Checkpoint not found")
+
+
+def _released_case(case_id: str) -> CaseState:
+    state = _CASES.get(case_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if state.status != "completed" or state.current_node != "done":
+        raise HTTPException(status_code=400, detail="Validated case outputs are not available")
+    return state
+
+
+def _preauth_entry(state: CaseState, insurer: str) -> dict:
+    entry = next((item for item in state.preauth if item["insurer"].casefold() == insurer.casefold()), None)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"No pre-auth draft for {insurer}")
+    return entry
+
+
+class SubmitPreauthRequest(BaseModel):
+    scenario: Literal["approved", "rejected", "clarification_required", "timeout", "error_500"] | None = None
+
+
+@router.post("/{case_id}/preauthorizations/{insurer}", status_code=202)
+def submit_case_preauth(case_id: str, insurer: str, request: SubmitPreauthRequest):
+    with _CASE_WRITE_LOCK:
+        state = _released_case(case_id).model_copy(deep=True)
+        entry = _preauth_entry(state, insurer)
+        if entry.get("request_id"):
+            return entry
+        if not any(required is True for required in entry["requirements_by_cpt"].values()):
+            raise HTTPException(status_code=409, detail="No verified pre-authorization requirement")
+        claim = next(item for item in state.claims if item["kind"] == "surgery")
+        payload = PreauthRequest(
+            insurer=entry["insurer"], member_id=entry["member_id"], policy_id=entry["policy_id"],
+            coverage_designation=entry["coverage_designation"], patient={"name": claim["patient"]},
+            diagnosis=[item if isinstance(item, dict) else {"text": item} for item in claim["diagnoses"]],
+            procedures=[
+                {"cpt": item["code"], "description": item["description"],
+                 "estimated_amount_paise": item["amount_rupees"] * 100}
+                for item in claim["line_items"] if item["code"] in claim["cpts"]
+            ],
+            estimated_total_paise=claim["billed_paise"], missing_fields=entry["missing_fields"],
+        )
+        client = _preauth_client(state, request.scenario)
+        try:
+            result = client.submit(payload)
+        except InsurerError as exc:
+            _CASES[case_id] = state
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        entry.update(result.model_dump(), status_source="mock_api")
+        _CASES[case_id] = state
+        return entry
+
+
+@router.get("/{case_id}/preauthorizations/{insurer}")
+def poll_case_preauth(case_id: str, insurer: str):
+    with _CASE_WRITE_LOCK:
+        state = _released_case(case_id).model_copy(deep=True)
+        entry = _preauth_entry(state, insurer)
+        request_id = entry.get("request_id")
+        if not request_id:
+            raise HTTPException(status_code=409, detail="No mock request has been submitted")
+        try:
+            result = _preauth_client(state).poll(entry["insurer"], request_id)
+        except InsurerError as exc:
+            _CASES[case_id] = state
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        if result.request_id != request_id:
+            raise HTTPException(status_code=502, detail="Mock returned a different request identifier")
+        entry.update(result.model_dump(), status_source="mock_api")
+        _CASES[case_id] = state
+        return entry
+
+
+def _preauth_client(state: CaseState, scenario: str | None = None) -> InsurerClient:
+    return InsurerClient(lambda details: state.audit.append(
+        AuditEvent(node="preauthorization", event_type="tool_call", details=details)
+    ), scenario)
 
 
 @router.get("/{case_id}/letters/{insurer}")
 def get_preauth_letter(case_id: str, insurer: str):
-    if case_id not in _CASES:
-        raise HTTPException(status_code=404, detail="Case not found")
-    state = _CASES[case_id]
+    state = _released_case(case_id)
     match = next((p for p in state.preauth if p["insurer"].lower() == insurer.lower()), None)
     if not match:
         raise HTTPException(status_code=404, detail=f"No pre-auth draft for {insurer}")
@@ -176,36 +266,29 @@ def get_preauth_letter(case_id: str, insurer: str):
     content = build_preauth_letter_text(
         insurer=match["insurer"], **params,
     )
-    return {"insurer": match["insurer"], "status": match["status"], "content": content}
+    return {"insurer": match["insurer"], "status": "draft", "content": content}
 
 
 def _preauth_document_parameters(state: CaseState, claim: Dict[str, Any], match: Dict[str, Any]) -> Dict[str, Any]:
     findings = claim.get("diagnoses")
     if findings and isinstance(findings[0], dict):
         findings = [item.get("text", "MISSING") for item in findings]
-    if findings is None:
-        findings = ["Complete tear of the anterior cruciate ligament (ACL)", "Medial meniscus tear"]
-    line_items = claim.get("line_items")
-    if line_items is None:
-        line_items = [
-            {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
-            {"code": "29881", "description": "Arthroscopy, knee, surgical; with meniscectomy", "amount_rupees": 100000},
-        ]
+    line_items = [item for item in claim.get("line_items", []) if item["code"] in claim.get("cpts", [])]
     return {
         "designation": match["coverage_designation"],
-        "patient_name": claim.get("patient") or "Aarav Sen",
+        "patient_name": claim.get("patient"),
         "estimated_total_paise": claim.get("billed_paise"),
         "missing_fields": match.get("missing_fields", []),
         "findings": findings,
         "line_items": line_items,
+        "member_id": match["member_id"],
+        "policy_id": match["policy_id"],
     }
 
 
 @router.get("/{case_id}/letters/{insurer}/pdf")
 def download_preauth_letter_pdf(case_id: str, insurer: str):
-    if case_id not in _CASES:
-        raise HTTPException(status_code=404, detail="Case not found")
-    state = _CASES[case_id]
+    state = _released_case(case_id)
     match = next((item for item in state.preauth if item["insurer"].lower() == insurer.lower()), None)
     if not match:
         raise HTTPException(status_code=404, detail="No pre-auth draft for {}".format(insurer))
@@ -223,14 +306,12 @@ def download_preauth_letter_pdf(case_id: str, insurer: str):
 
 @router.get("/{case_id}/audio")
 def get_audio_briefing(case_id: str, request: Request):
-    if case_id not in _CASES:
-        raise HTTPException(status_code=404, detail="Case not found")
-    state = _CASES[case_id]
+    state = _released_case(case_id)
     if len(state.calculations) < 2:
         raise HTTPException(status_code=400, detail="Calculations not yet available")
     provider = getattr(request.app.state, "tts_provider", None)
     result = build_audio_briefing_response(
-        state.calculations[0], state.calculations[1], provider=provider
+        state.calculations[0], state.calculations[1], provider=provider, preauth=state.preauth
     )
     audio_data = result.pop("audio_data")
     if audio_data is not None:
