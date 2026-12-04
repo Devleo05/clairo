@@ -1,4 +1,4 @@
-# DuCO-Agent
+# <img src="frontend/src/app/icon.svg" alt="" width="32" height="32"> DuCO-Agent
 
 DuCO-Agent helps a household understand which health plan pays first, what each plan may cover and what the patient might owe. The Prudential Health assessment demo follows Priya and Aarav Sen, a Mumbai couple with reciprocal dependent coverage. It turns their four synthetic inputs into reviewed evidence, a coordinated INR estimate, clinical draft PDFs and a patient-friendly audio briefing.
 
