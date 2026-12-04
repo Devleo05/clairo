@@ -99,7 +99,14 @@ export default function DashboardPage() {
   const [simMismatch, setSimMismatch] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
-  const [audioTranscript, setAudioTranscript] = useState<string | null>(null);
+  const [audioBriefing, setAudioBriefing] = useState<{
+    transcript: string;
+    transcript_available: boolean;
+    audio_available: boolean;
+    audio_mime_type: string | null;
+    audio_data: string | null;
+    audio_reason: string | null;
+  } | null>(null);
 
   async function runScenario() {
     setLoading(true);
@@ -196,8 +203,7 @@ export default function DashboardPage() {
     if (!caseState) return;
     const res = await fetch(`${API_BASE}/api/cases/${caseState.case_id}/audio`);
     if (res.ok) {
-      const data = await res.json();
-      setAudioTranscript(data.transcript);
+      setAudioBriefing(await res.json());
     }
   }
 
@@ -386,13 +392,29 @@ export default function DashboardPage() {
                     onClick={fetchAudioTranscript}
                     className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded hover:bg-slate-800"
                   >
-                    Generate Briefing Transcript
+                    Generate Patient Briefing
                   </button>
                 </div>
-                {audioTranscript && (
-                  <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded border border-slate-200">
-                    {audioTranscript}
-                  </p>
+                {audioBriefing && (
+                  <div className="space-y-3">
+                    <p role="status" className="text-xs text-slate-600">
+                      {audioBriefing.transcript_available ? "Transcript available." : "Transcript unavailable."}{" "}
+                      {audioBriefing.audio_available
+                        ? `Audio available (${audioBriefing.audio_mime_type}).`
+                        : `Audio unavailable. ${audioBriefing.audio_reason || "No approved provider is configured."}`}
+                    </p>
+                    <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded border border-slate-200">
+                      {audioBriefing.transcript}
+                    </p>
+                    {audioBriefing.audio_available && audioBriefing.audio_data && audioBriefing.audio_mime_type && (
+                      <audio
+                        controls
+                        preload="none"
+                        aria-label="Patient audio briefing"
+                        src={`data:${audioBriefing.audio_mime_type};base64,${audioBriefing.audio_data}`}
+                      />
+                    )}
+                  </div>
                 )}
               </section>
             )}

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from datetime import date
+from dataclasses import dataclass
 from html import escape
 from io import BytesIO
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional, Protocol
 
 from backend.services.money import paise_to_inr_str
 
@@ -192,18 +193,102 @@ def build_audio_briefing_transcript(
     """Generate a plain-language audio briefing transcript grounded in validated calculations."""
     prim = aarav_calc.get("primary", {})
     sec = aarav_calc.get("secondary", {})
-    oop = paise_to_inr_str(aarav_calc.get("patient_responsibility_paise", 0))
-    prim_pay = paise_to_inr_str(prim.get("payment_paise", 0))
-    sec_pay = paise_to_inr_str(sec.get("payment_paise", 0))
-    billed = paise_to_inr_str(aarav_calc.get("billed_paise", 0))
+
+    def amount(value: Any) -> str:
+        return paise_to_inr_str(value) if isinstance(value, int) and not isinstance(value, bool) else "cannot be determined"
+
+    def status_word(calculation: Dict[str, Any]) -> str:
+        status = calculation.get("status")
+        if status == "confirmed":
+            return "confirmed"
+        if status == "estimated":
+            return "estimated"
+        return "not available"
+
+    def payer(slot: Dict[str, Any], label: str) -> str:
+        name = slot.get("insurer")
+        payment = slot.get("payment_paise")
+        if (
+            not name
+            or not isinstance(payment, int)
+            or isinstance(payment, bool)
+            or aarav_calc.get("status") not in {"estimated", "confirmed"}
+        ):
+            return "{} payment cannot be determined from the available policy information.".format(label)
+        return "{} is the {} insurer and is {} to pay {}.".format(
+            name, label.lower(), status_word(aarav_calc), amount(payment)
+        )
+
+    patient_oop = aarav_calc.get("patient_responsibility_paise")
+    priya_billed = amount(priya_calc.get("billed_paise"))
+    priya_missing = priya_calc.get("missing_fields") or ["required diagnosis and coverage information"]
+    missing_text = ", ".join(str(value).replace("_", " ") for value in priya_missing)
 
     return (
-        f"Hello Aarav and Priya. Here is your dual-coverage summary based on fictional mock policy rules. "
-        f"For Aarav's knee surgery estimated at {billed}, {prim.get('insurer')} is primary and is estimated to pay {prim_pay}. "
-        f"{sec.get('insurer')} is secondary and is estimated to pay {sec_pay}. "
-        f"Your estimated out-of-pocket cost for the surgery is {oop}. "
-        f"For Priya's physical therapy invoice of {paise_to_inr_str(priya_calc.get('billed_paise', 0))}, "
-        f"the final out-of-pocket amount cannot be determined yet because the ICD-10 diagnosis code and PT coverage rules are missing. "
-        f"Two pre-authorization letter drafts have been prepared for Insurer1 and Insurer2; neither is approved yet. "
-        f"Next step: supply the missing surgeon, hospital, and ICD-10 details before submitting."
+        "Hello Aarav and Priya. This summary uses fictional mock policy rules. "
+        "Aarav's surgery billed amount is {} ({}). {} {} "
+        "Patient responsibility is {}. "
+        "Priya's physical therapy invoice is {}. Her patient responsibility cannot be determined because {} are missing. "
+        "Pre-authorization documents are drafts only; they have not been submitted or approved. "
+        "Next, provide the missing information before any request is submitted."
+    ).format(
+        amount(aarav_calc.get("billed_paise")),
+        status_word(aarav_calc), payer(prim, "Primary"), payer(sec, "Secondary"),
+        amount(patient_oop) if aarav_calc.get("status") in {"estimated", "confirmed"} else "cannot be determined",
+        priya_billed, missing_text,
     )
+
+
+@dataclass(frozen=True)
+class SynthesizedAudio:
+    """Raw audio bytes and truthful format metadata supplied by an injected provider."""
+
+    content: bytes
+    mime_type: str
+    file_extension: str
+
+
+class TextToSpeechProvider(Protocol):
+    """Provider contract; no concrete external provider is selected by this project."""
+
+    def synthesize(self, transcript: str) -> SynthesizedAudio: ...
+
+
+def build_audio_briefing_response(
+    aarav_calc: Dict[str, Any],
+    priya_calc: Dict[str, Any],
+    provider: Optional[TextToSpeechProvider] = None,
+) -> Dict[str, Any]:
+    """Return a transcript and truthful audio metadata, using only an injected provider."""
+    transcript = build_audio_briefing_transcript(aarav_calc, priya_calc)
+    if provider is None:
+        return {
+            "transcript": transcript,
+            "transcript_available": bool(transcript),
+            "audio_available": False,
+            "audio_mime_type": None,
+            "audio_format": None,
+            "audio_data": None,
+            "audio_encoding": None,
+            "audio_reason": "No approved TTS provider is configured; OD-16 remains open.",
+        }
+    audio = provider.synthesize(transcript)
+    if (
+        not audio.content
+        or not audio.mime_type.startswith("audio/")
+        or not audio.mime_type.partition("/")[2].strip()
+    ):
+        raise ValueError("TTS provider returned an empty or non-audio payload")
+    extension = audio.file_extension.lower().lstrip(".")
+    if not extension.isalnum():
+        raise ValueError("TTS provider returned an invalid audio format")
+    return {
+        "transcript": transcript,
+        "transcript_available": bool(transcript),
+        "audio_available": True,
+        "audio_mime_type": audio.mime_type,
+        "audio_format": extension,
+        "audio_data": audio.content,
+        "audio_encoding": "base64",
+        "audio_reason": None,
+    }
