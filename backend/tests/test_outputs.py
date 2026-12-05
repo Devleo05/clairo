@@ -139,3 +139,68 @@ def test_insurer_pre_auth_pdf_contains_required_draft_details_and_headers():
         assert "coverage determination, submission, or approval" in text
 
     del _CASES[case_id]
+
+
+def test_preauth_letters_include_icd10_candidates_rationale_secondary_eob_and_signoff():
+    from backend.services.outputs import build_preauth_letter_pdf
+
+    findings = [
+        "Complete tear of the anterior cruciate ligament (ACL)",
+        "Medial meniscus tear",
+    ]
+    line_items = [
+        {"code": "29888", "description": "Arthroscopically aided ACL reconstruction", "amount_rupees": 350000},
+        {"code": "29881", "description": "Knee arthroscopy, with meniscectomy", "amount_rupees": 100000},
+    ]
+    candidates = [
+        {"code": {"value": "S83.51-"}, "description": "Complete ACL tear (laterality unspecified)"},
+        {"code": {"value": "S83.2-"}, "description": "Medial meniscus tear (laterality unspecified)"},
+    ]
+
+    secondary_text = build_preauth_letter_text(
+        insurer="Insurer1",
+        designation="secondary",
+        patient_name="Aarav Sen",
+        estimated_total_paise=45000000,
+        missing_fields=["icd10", "surgeon", "hospital"],
+        findings=findings,
+        line_items=line_items,
+        candidate_icd10_codes=candidates,
+    )
+    assert "ICD-10: MISSING" in secondary_text
+    assert "CANDIDATE - REQUIRES CLINICIAN CONFIRMATION" in secondary_text
+    assert "S83.51-" in secondary_text and "S83.2-" in secondary_text
+    assert "CPT 29888" in secondary_text and "CPT 29881" in secondary_text
+    assert "COB Prerequisite:" in secondary_text and "secondary_requires_primary_eob: true" in secondary_text
+
+    primary_text = build_preauth_letter_text(
+        insurer="Insurer2",
+        designation="primary",
+        patient_name="Aarav Sen",
+        estimated_total_paise=45000000,
+        missing_fields=["surgeon", "hospital"],
+        findings=findings,
+        line_items=line_items,
+        confirmed_icd10_codes=["S83.511A", "S83.241A"],
+    )
+    assert "ICD-10 (human confirmed): S83.511A, S83.241A" in primary_text
+    assert "COB Prerequisite:" not in primary_text
+
+    pdf_bytes = build_preauth_letter_pdf(
+        insurer="Insurer1",
+        designation="secondary",
+        patient_name="Aarav Sen",
+        estimated_total_paise=45000000,
+        missing_fields=["icd10", "surgeon", "hospital"],
+        findings=findings,
+        line_items=line_items,
+        candidate_icd10_codes=candidates,
+    )
+    pdf = fitz.open(stream=pdf_bytes, filetype="pdf")
+    pdf_text = "\n".join(page.get_text() for page in pdf)
+    pdf.close()
+    assert "DRAFT - NOT SUBMITTED - NOT APPROVED" in pdf_text
+    assert "CANDIDATE - REQUIRES CLINICIAN CONFIRMATION" in pdf_text
+    assert "COB Prerequisite:" in pdf_text
+    assert "Clinician sign-off and attachment checklist" in pdf_text
+    assert "Primary insurer EOB attached" in pdf_text
