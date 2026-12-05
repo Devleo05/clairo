@@ -131,3 +131,28 @@ def test_every_populated_field_has_source_page_and_evidence():
                 visit(nested)
 
     visit(serialized)
+
+
+def test_mri_and_pt_documents_emit_inferred_icd10_candidates_without_auto_confirming():
+    mri_bytes = (ROOT / "mock_data/inputs/aarav_mri_report.pdf").read_bytes()
+    mri_doc = structure_document(extract_document_text("aarav_mri_report.pdf", mri_bytes))
+
+    assert mri_doc.icd10_code.source_type == EvidenceSource.MISSING
+    assert {item.code.value for item in mri_doc.candidate_icd10_codes} == {"S83.51-", "S83.2-"}
+    assert all(item.code_system == "ICD-10" for item in mri_doc.candidate_icd10_codes)
+    assert all(item.confirmation_status == "candidate" for item in mri_doc.candidate_icd10_codes)
+    assert all(item.code.source_type == EvidenceSource.INFERRED for item in mri_doc.candidate_icd10_codes)
+    assert all(item.code.source_filename == "aarav_mri_report.pdf" for item in mri_doc.candidate_icd10_codes)
+
+    pt_text = (
+        "Patient: Priya Sen\n"
+        "Physical Therapy Evaluation and Therapeutic Exercise\n"
+        "No ICD-10 diagnosis code is stated on this invoice.\n"
+        "TOTAL CHARGES: ₹30,000"
+    )
+    pt_doc = structure_document(_recognized_result("priya_pt_invoice.png", pt_text))
+    assert pt_doc.icd10_code.source_type == EvidenceSource.MISSING
+    assert {item.code.value for item in pt_doc.candidate_icd10_codes} == {"M54.50", "G89.29"}
+    assert all(item.confirmation_status == "candidate" for item in pt_doc.candidate_icd10_codes)
+    assert all(item.code.source_type == EvidenceSource.INFERRED for item in pt_doc.candidate_icd10_codes)
+    assert {item.code.value for item in pt_doc.candidate_codes} == {"97161", "97110"}

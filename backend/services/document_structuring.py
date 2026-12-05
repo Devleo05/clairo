@@ -162,6 +162,8 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
 
     findings: List[EvidenceField[str]] = []
     diagnoses: List[EvidenceField[str]] = []
+    candidate_icd10_codes: List[CodeCandidate] = []
+    seen_icd10: set[str] = set()
     for page in pages:
         for line in str(page.get("text") or "").splitlines():
             normalized = _normalize(line).strip().rstrip(".")
@@ -169,10 +171,26 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
                 field = _field(normalized, page, line.strip())
                 findings.append(field)
                 diagnoses.append(field.model_copy(deep=True))
+                if "S83.51-" not in seen_icd10:
+                    seen_icd10.add("S83.51-")
+                    candidate_icd10_codes.append(CodeCandidate(
+                        code_system="ICD-10",
+                        code=_field("S83.51-", page, line.strip(), EvidenceSource.INFERRED),
+                        confirmation_status="candidate",
+                        description="Complete tear of ACL (laterality unspecified in MRI; e.g., S83.511A right / S83.512A left, initial encounter)",
+                    ))
             elif re.search(r"medial meniscus tear", normalized, re.I):
                 field = _field(normalized, page, line.strip())
                 findings.append(field)
                 diagnoses.append(field.model_copy(deep=True))
+                if "S83.2-" not in seen_icd10:
+                    seen_icd10.add("S83.2-")
+                    candidate_icd10_codes.append(CodeCandidate(
+                        code_system="ICD-10",
+                        code=_field("S83.2-", page, line.strip(), EvidenceSource.INFERRED),
+                        confirmation_status="candidate",
+                        description="Medial meniscus tear (laterality unspecified in MRI; e.g., S83.241A right / S83.242A left, initial encounter)",
+                    ))
 
     service_dates = []
     invoice_notes = []
@@ -197,6 +215,25 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
                             code=_field(code, page, line.strip(), EvidenceSource.INFERRED),
                             confirmation_status="candidate",
                         ))
+        pt_evidence_page = next((p for p in pages if str(p.get("text") or "").strip()), pages[0] if pages else None)
+        pt_evidence_text = service_field.evidence_text or (
+            str(pt_evidence_page.get("text") or "").splitlines()[0].strip()
+            if pt_evidence_page and str(pt_evidence_page.get("text") or "").strip()
+            else None
+        )
+        if pt_evidence_page is not None and pt_evidence_text:
+            for code, description in (
+                ("M54.50", "Low back pain, unspecified (unconfirmed candidate - requires clinician verification)"),
+                ("G89.29", "Other chronic pain (unconfirmed candidate - requires clinician verification)"),
+            ):
+                if code not in seen_icd10:
+                    seen_icd10.add(code)
+                    candidate_icd10_codes.append(CodeCandidate(
+                        code_system="ICD-10",
+                        code=_field(code, pt_evidence_page, pt_evidence_text, EvidenceSource.INFERRED),
+                        confirmation_status="candidate",
+                        description=description,
+                    ))
         missing_diagnosis = True
     else:
         missing_diagnosis = not diagnoses
@@ -280,6 +317,7 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
         line_items=line_items,
         stated_total_rupees=stated_total,
         candidate_codes=candidates,
+        candidate_icd10_codes=candidate_icd10_codes,
         icd10_code=icd10,
         validation=validations,
         review_required=bool(review_reasons),

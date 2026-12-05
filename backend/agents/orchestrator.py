@@ -43,7 +43,15 @@ def valid_document_resolution(state: CaseState, checkpoint: HumanCheckpoint, res
             amounts = [item["amount_rupees"]["value"] for item in document.get("line_items", [])]
             return bool(amounts) and all(amount is not None and amount > 0 for amount in amounts) and sum(amounts) == total
         return bool(document)
-    if key in {"missing_coverage", "missing_diagnosis"}:
+    if key == "missing_diagnosis":
+        codes = resolution.get("confirmed_icd10_codes")
+        has_confirmed_icd10 = (
+            isinstance(codes, list)
+            and bool(codes)
+            and all(isinstance(code, str) and bool(code.strip()) for code in codes)
+        )
+        return resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True or has_confirmed_icd10
+    if key == "missing_coverage":
         return resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True
     return resolution.get("confirmed") is True
 
@@ -101,6 +109,11 @@ def _apply_document_reviews(state: CaseState) -> None:
             state.document_confirmations[filename] = sorted(accepted)
         elif key == "document_extraction" and resolution.get("confirmed") is True:
             state.document_reviews.setdefault(filename, {})["human_verified"] = True
+            icd10_codes = resolution.get("confirmed_icd10_codes")
+            if isinstance(icd10_codes, list) and all(isinstance(c, str) and c.strip() for c in icd10_codes) and icd10_codes:
+                state.document_reviews[filename]["confirmed_icd10_codes"] = sorted({c.strip() for c in icd10_codes})
+                if isinstance(resolution.get("laterality_note"), str) and resolution["laterality_note"].strip():
+                    state.document_reviews[filename]["laterality_note"] = resolution["laterality_note"].strip()
         elif key in {"total_mismatch", "amount_confirmation"}:
             confirmed_total = _confirmed_total(resolution)
             if confirmed_total is not None:
@@ -108,6 +121,12 @@ def _apply_document_reviews(state: CaseState) -> None:
         elif key in {"missing_diagnosis", "missing_coverage"}:
             if resolution.get("acknowledge_missing") is True or resolution.get("confirmed") is True:
                 state.document_reviews.setdefault(filename, {})[key + "_acknowledged"] = True
+            if key == "missing_diagnosis":
+                icd10_codes = resolution.get("confirmed_icd10_codes")
+                if isinstance(icd10_codes, list) and all(isinstance(c, str) and c.strip() for c in icd10_codes) and icd10_codes:
+                    state.document_reviews.setdefault(filename, {})["confirmed_icd10_codes"] = sorted({c.strip() for c in icd10_codes})
+                    if isinstance(resolution.get("laterality_note"), str) and resolution["laterality_note"].strip():
+                        state.document_reviews[filename]["laterality_note"] = resolution["laterality_note"].strip()
 
 
 def _document_validation_checkpoints(state: CaseState) -> None:

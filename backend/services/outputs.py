@@ -27,10 +27,46 @@ def _missing_fields_text(fields: List[str]) -> str:
 def _draft_rationale(findings: list[str] | None, procedures: list[dict] | None) -> str:
     if not findings or not procedures:
         return "MISSING - verified findings or procedures were not supplied."
-    return (
-        "The MRI findings support review of the procedures requested in the surgeon estimate. "
-        "Independent treating-clinician justification is not supplied."
+    finding_text = " ".join(findings).lower()
+    codes = {str(item.get("code") or "") for item in procedures}
+    links: list[str] = []
+    if "anterior cruciate ligament" in finding_text or "acl" in finding_text:
+        if "29888" in codes:
+            links.append("MRI-confirmed complete ACL tear corresponds to requested arthroscopic ACL reconstruction (CPT 29888)")
+    if "medial meniscus" in finding_text:
+        if "29881" in codes:
+            links.append("MRI-confirmed medial meniscus tear corresponds to requested arthroscopic meniscectomy (CPT 29881)")
+    summary = (
+        "Medical-necessity summary: " + "; ".join(links) + ". "
+        if links
+        else "The MRI findings support review of the procedures requested in the surgeon estimate. "
     )
+    return (
+        summary
+        + "Independent treating-clinician justification is not supplied; treating-clinician sign-off is required."
+    )
+
+
+def _format_icd10_lines(
+    confirmed_icd10_codes: Optional[List[str]] = None,
+    candidate_icd10_codes: Optional[List[Dict[str, Any]]] = None,
+) -> tuple[str, Optional[str]]:
+    if confirmed_icd10_codes:
+        return f"ICD-10 (human confirmed): {', '.join(confirmed_icd10_codes)}", None
+    candidate_summary = None
+    if candidate_icd10_codes:
+        parts = []
+        for item in candidate_icd10_codes:
+            code = item.get("code")
+            if isinstance(code, dict):
+                code = code.get("value")
+            if not code:
+                continue
+            desc = item.get("description")
+            parts.append(f"{code} ({desc})" if desc else str(code))
+        if parts:
+            candidate_summary = "Candidate ICD-10 (CANDIDATE - REQUIRES CLINICIAN CONFIRMATION): " + "; ".join(parts)
+    return "ICD-10: MISSING (not supplied in the provided documents)", candidate_summary
 
 
 def build_preauth_letter_text(
@@ -46,9 +82,14 @@ def build_preauth_letter_text(
     policyholder_name: str = "MISSING",
     mri_source: str = "MISSING",
     estimate_source: str = "MISSING",
+    confirmed_icd10_codes: Optional[List[str]] = None,
+    candidate_icd10_codes: Optional[List[Dict[str, Any]]] = None,
+    secondary_requires_primary_eob: bool = True,
+    primary_insurer_name: str = "Insurer2 (Plan B)",
 ) -> str:
     """Generate an insurer-specific pre-authorization letter draft (never claims approval)."""
     missing_str = _missing_fields_text(missing_fields) if missing_fields else "None"
+    icd10_line, candidate_icd10_line = _format_icd10_lines(confirmed_icd10_codes, candidate_icd10_codes)
     procedure_lines = "\n".join(
         "- CPT {code}: {description} - {amount}".format(
             code=item.get("code") or "MISSING",
@@ -58,6 +99,13 @@ def build_preauth_letter_text(
         )
         for item in (line_items or [])
     ) or "MISSING (no validated procedure line items)"
+    cob_line = (
+        f"COB Prerequisite: Attach primary insurer EOB from {primary_insurer_name} "
+        f"(secondary_requires_primary_eob: true).\n"
+        if designation.lower() == "secondary" and secondary_requires_primary_eob
+        else ""
+    )
+    candidate_block = f"{candidate_icd10_line}\n" if candidate_icd10_line else ""
     return (
         f"PRE-AUTHORIZATION REQUEST (DRAFT)\n"
         f"Date: {date.today().isoformat()}\n"
@@ -66,8 +114,10 @@ def build_preauth_letter_text(
         f"Policyholder (fictional): {policyholder_name}\n"
         f"MRI evidence source: {mri_source}\n"
         f"Clinical Findings: {'; '.join(findings) if findings else 'MISSING'}\n"
-        f"ICD-10: MISSING (not supplied in the provided documents)\n"
+        f"{icd10_line}\n"
+        f"{candidate_block}"
         f"Clinical rationale: {_draft_rationale(findings, line_items)}\n"
+        f"{cob_line}"
         f"Requested Procedures:\n{procedure_lines}\n"
         f"Estimated Total Cost: {paise_to_inr_str(estimated_total_paise) if estimated_total_paise is not None else 'MISSING'}\n"
         f"Member ID: {member_id} | Policy ID: {policy_id} | Treating Surgeon: MISSING | Hospital: MISSING\n"
@@ -90,6 +140,10 @@ def build_preauth_letter_pdf(
     policyholder_name: str = "MISSING",
     mri_source: str = "MISSING",
     estimate_source: str = "MISSING",
+    confirmed_icd10_codes: Optional[List[str]] = None,
+    candidate_icd10_codes: Optional[List[Dict[str, Any]]] = None,
+    secondary_requires_primary_eob: bool = True,
+    primary_insurer_name: str = "Insurer2 (Plan B)",
 ) -> bytes:
     """Render a professional, insurer-specific draft PDF in memory."""
     from reportlab.lib import colors
@@ -140,9 +194,20 @@ def build_preauth_letter_pdf(
         story.append(Paragraph("- {}".format(escape(finding)), body_style))
     if not findings:
         story.append(Paragraph("MISSING - no clinical findings were extracted", body_style))
+    icd10_line, candidate_icd10_line = _format_icd10_lines(confirmed_icd10_codes, candidate_icd10_codes)
+    story.append(Paragraph(escape(icd10_line), body_style))
+    if candidate_icd10_line:
+        story.append(Paragraph(escape(candidate_icd10_line), small_style))
+    story.append(Paragraph(f"Clinical rationale: {escape(_draft_rationale(findings, line_items))}", body_style))
+    if designation.lower() == "secondary" and secondary_requires_primary_eob:
+        story.append(Paragraph(
+            escape(
+                f"COB Prerequisite: Attach primary insurer EOB from {primary_insurer_name} "
+                f"(secondary_requires_primary_eob: true)."
+            ),
+            body_style,
+        ))
     story.extend([
-        Paragraph("ICD-10: MISSING - not supplied in the provided documents", body_style),
-        Paragraph(f"Clinical rationale: {escape(_draft_rationale(findings, line_items))}", body_style),
         Spacer(1, 2 * mm),
         Paragraph("Requested procedures", styles["Heading2"]),
     ])
@@ -187,6 +252,16 @@ def build_preauth_letter_pdf(
         Paragraph(f"Sources to attach: {escape(mri_source)}; {escape(estimate_source)}", body_style),
         Paragraph("Missing information", styles["Heading2"]),
         Paragraph(escape(_missing_fields_text(missing_fields)) if missing_fields else "None", body_style),
+        Paragraph("Clinician sign-off and attachment checklist", styles["Heading2"]),
+        Paragraph(
+            "[ ] MRI report attached  |  [ ] Surgeon estimate attached"
+            + ("  |  [ ] Primary insurer EOB attached" if designation.lower() == "secondary" else ""),
+            small_style,
+        ),
+        Paragraph(
+            "Treating clinician signature: ________________________   Date: ______________   Reg. ID: ______________",
+            small_style,
+        ),
         Spacer(1, 3 * mm),
         HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#d6dee7"), spaceBefore=1 * mm, spaceAfter=2 * mm),
         Paragraph("This is a fictional mock-policy draft for assessment purposes. It is not a coverage determination, submission, or approval.", small_style),
