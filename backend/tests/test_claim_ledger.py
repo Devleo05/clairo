@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from backend.services.calculation import CALCULATION_ORDER, ClaimLine, calculate_line_claim
-from backend.services.claim_ledger import ClaimLedger, LedgerClaim, PostingConflict
+from backend.services.claim_ledger import (
+    ClaimLedger,
+    LedgerClaim,
+    PostingConflict,
+    calculate_pt_assumption_scenarios,
+)
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -206,3 +211,59 @@ def test_balances_follow_policy_when_payer_roles_swap():
     assert _payments(second) == [5000, 4000, 1000]
     assert second["primary"]["limit_remaining_after_paise"] == 93_550
     assert second["secondary"]["limit_remaining_after_paise"] == 90_400
+
+
+def test_pt_assumption_scenarios_reconcile_both_rollover_models_without_mutating_policies():
+    pol_a = json.loads((ROOT / "mock_data/policies/insurer1_plan_a.json").read_text())
+    pol_b = json.loads((ROOT / "mock_data/policies/insurer2_plan_b.json").read_text())
+    orig_a, orig_b = deepcopy(pol_a), deepcopy(pol_b)
+
+    aarav_claim = {
+        "claim_id": "CLM-AARAV-ACL",
+        "patient": "Aarav Sen",
+        "kind": "surgery",
+        "billed_paise": 45_000_000,
+        "line_items": [
+            {"code": "29888", "description": "ACL reconstruction", "amount_rupees": 350_000},
+            {"code": "29881", "description": "Meniscectomy", "amount_rupees": 100_000},
+        ],
+    }
+    aarav_calc = calculate_line_claim(
+        "CLM-AARAV-ACL",
+        45_000_000,
+        [ClaimLine("0", "29888", 35_000_000), ClaimLine("1", "29881", 10_000_000)],
+        pol_b,
+        pol_a,
+    )
+    priya_claim = {
+        "claim_id": "CLM-PRIYA-PT",
+        "patient": "Priya Sen",
+        "kind": "physical_therapy",
+        "billed_paise": 3_000_000,
+        "cpts": ["97110"],
+    }
+
+    result = calculate_pt_assumption_scenarios(
+        aarav_claim, aarav_calc, priya_claim, pol_a, pol_b, deductible_model="per_member",
+    )
+    assert result is not None
+    assert result["status"] == "estimated_with_assumptions"
+    assert result["selected_deductible_model"] == "per_member"
+    assert len(result["assumptions"]) >= 2
+
+    per_member = result["scenarios"]["per_member"]
+    assert _payments(per_member["priya_pt"]) == [2_100_000, 0, 900_000]
+    assert per_member["household"]["billed_paise"] == 48_000_000
+    assert per_member["household"]["patient_responsibility_paise"] == 3_840_000
+    assert per_member["household"]["invariants_passed"] is True
+
+    family_shared = result["scenarios"]["family_shared"]
+    assert _payments(family_shared["priya_pt"]) == [2_100_000, 720_000, 180_000]
+    assert family_shared["priya_pt"]["secondary"]["deductible_applied_paise"] == 0
+    assert family_shared["household"]["billed_paise"] == 48_000_000
+    assert family_shared["household"]["patient_responsibility_paise"] == 3_120_000
+    assert family_shared["household"]["invariants_passed"] is True
+
+    # Shared fictional policy configurations must never be mutated.
+    assert pol_a == orig_a
+    assert pol_b == orig_b
