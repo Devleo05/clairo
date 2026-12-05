@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from backend.services.azure_speech import AzureSpeechProvider, DEFAULT_VOICE
 from backend.services.local_speech import WindowsSpeechProvider, installed_windows_voices
+from backend.services.macos_speech import MacOSSpeechProvider, installed_macos_voices
 from backend.services.outputs import SpeechUnavailable, TextToSpeechProvider
 
 
@@ -33,11 +34,20 @@ def _offline_voices(request: Request) -> tuple[dict, ...]:
     return ()
 
 
+def _macos_voices(request: Request) -> tuple[dict, ...]:
+    if any(isinstance(getattr(request.app.state, key, None), MacOSSpeechProvider)
+           for key in ("tts_provider", "tts_fallback")):
+        return installed_macos_voices()
+    return ()
+
+
 def selected_voice(request: Request, selection: str) -> TextToSpeechProvider:
     kind, _, voice_id = selection.partition(":")
     primary = getattr(request.app.state, "tts_provider", None)
     if kind == "windows" and any(voice["id"] == voice_id for voice in _offline_voices(request)):
         return WindowsSpeechProvider(voice_id)
+    if kind == "macos" and any(voice["id"] == voice_id for voice in _macos_voices(request)):
+        return MacOSSpeechProvider(voice_id)
     if kind == "azure" and isinstance(primary, AzureSpeechProvider):
         if any(voice["id"] == voice_id for voice in primary.discover()):
             return replace(primary, voice=voice_id)
@@ -49,6 +59,9 @@ def voices(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     windows = [{**voice, "id": f'windows:{voice["id"]}', "kind": "offline", "available": True}
                for voice in _offline_voices(request)]
+    macos = [{**voice, "id": f'macos:{voice["id"]}', "kind": "offline", "available": True}
+             for voice in _macos_voices(request)]
+    offline = windows + macos
     primary = getattr(request.app.state, "tts_provider", None)
     azure = []
     azure_status = "setup_required"
@@ -62,12 +75,12 @@ def voices(request: Request, response: Response):
     if not azure:
         azure = [{**voice, "id": f'azure:{voice["id"]}', "kind": "neural", "available": False}
                  for voice in _NEURAL_SETUP]
-    default_id = windows[0]["id"] if windows else (azure[0]["id"] if azure_status == "available" else None)
-    if not windows and azure_status == "available" and isinstance(primary, AzureSpeechProvider):
+    default_id = offline[0]["id"] if offline else (azure[0]["id"] if azure_status == "available" else None)
+    if not offline and azure_status == "available" and isinstance(primary, AzureSpeechProvider):
         configured_id = f"azure:{primary.voice}"
         if any(voice["id"] == configured_id for voice in azure):
             default_id = configured_id
-    return {"voices": windows + azure, "default_voice": default_id, "azure_status": azure_status}
+    return {"voices": offline + azure, "default_voice": default_id, "azure_status": azure_status}
 
 
 @router.post("/preview")

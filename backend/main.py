@@ -8,6 +8,7 @@ from backend.api.cases import router as cases_router
 from backend.api.mock_insurers import router as mock_insurers_router
 from backend.services.azure_speech import AzureSpeechProvider, DEFAULT_VOICE
 from backend.services.local_speech import WindowsSpeechProvider
+from backend.services.macos_speech import MacOSSpeechProvider
 
 app = FastAPI(
     title="DuCO-Agent API",
@@ -18,6 +19,8 @@ app = FastAPI(
 speech_mode = os.getenv("DUCO_TTS")
 if speech_mode == "windows":
     app.state.tts_provider = WindowsSpeechProvider()
+elif speech_mode == "macos":
+    app.state.tts_provider = MacOSSpeechProvider()
 elif speech_mode == "azure":
     app.state.tts_provider = AzureSpeechProvider(
         region=os.getenv("AZURE_SPEECH_REGION", ""),
