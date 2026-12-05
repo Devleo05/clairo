@@ -9,8 +9,15 @@ from backend.models.state import AuditEvent, CaseState, HumanCheckpoint, PlanSte
 from backend.services.calculation import ClaimLine, calculate_line_claim, undetermined
 from backend.services.claim_ledger import calculate_pt_assumption_scenarios
 from backend.services.cob import evaluate_cob_rules
-from backend.services.extraction import validate_cpt_code
+from backend.services.extraction import OCR_CONFIDENCE_THRESHOLD, validate_cpt_code
 from backend.services.insurers import InsurerClient, InsurerError
+from backend.services.llm_reasoner import (
+    ReasoningProvider,
+    configured_reasoner,
+    explain_blocked_or_paused,
+    reflect_on_preauth_drafts,
+    resolve_intents,
+)
 from backend.services.money import paise_to_inr_str
 from backend.services.intake import claims_from_documents, parse_query_intents
 
@@ -279,15 +286,23 @@ def run_case_workflow(
     insurer_scenario: str | None = None,
     assumption_mode: bool = False,
     deductible_model: Literal["per_member", "family_shared"] = "family_shared",
+    reasoner: ReasoningProvider | None = None,
 ) -> CaseState:
     """Execute the conditional multi-agent graph until completion or HITL checkpoint."""
     if state.current_node == "done" or state.status == "awaiting_human":
         return state
 
+    active_reasoner = reasoner if reasoner is not None else configured_reasoner()
     clinical_documents = [doc for doc in state.documents if doc.get("document_type") != "user_query"]
     transcript = next((doc["transcript"] for doc in state.documents if doc.get("document_type") == "user_query"), None)
     if not state.plan:
-        state.query_intents = parse_query_intents(transcript if transcript is not None else state.user_query)
+        query_text = transcript if transcript is not None else state.user_query
+        state.query_intents = resolve_intents(
+            query_text,
+            active_reasoner,
+            parse_query_intents,
+            lambda node, event_type, details: _log(state, node, event_type, details),
+        )
         state.plan = [
             PlanStep(step="intake", status="pending"),
             PlanStep(step="extraction_validation", status="pending"),
@@ -339,10 +354,44 @@ def run_case_workflow(
     # 2. Extraction Validation (bounded retry + HITL)
     if state.current_node == "extraction_validation":
         if clinical_documents:
+            for doc in clinical_documents:
+                filename = doc.get("source_filename")
+                if doc.get("extraction_status") != "needs_review" or state.document_reviews.get(filename, {}).get("human_verified"):
+                    continue
+                confidences = [
+                    field.get("confidence")
+                    for field in (doc.get("patient_name"), doc.get("stated_total_rupees"))
+                    if isinstance(field, dict) and isinstance(field.get("confidence"), (int, float))
+                ]
+                if confidences and min(confidences) < OCR_CONFIDENCE_THRESHOLD:
+                    attempts = min(state.retry_counters.get("extraction", 0) + 1, 3)
+                    state.retry_counters["extraction"] = attempts
+                    _log(
+                        state,
+                        "extraction_validation",
+                        "retry",
+                        f"Real low OCR confidence ({min(confidences):.1f}) on {filename}; bounded retry/review count={attempts}",
+                    )
+                    state.validations.append(
+                        ValidationResult(
+                            validation_id=str(uuid.uuid4()),
+                            check="extraction",
+                            result="warn",
+                            details=f"Low OCR confidence on {filename}; gated for human verification",
+                            triggered_action="retry",
+                        )
+                    )
             _document_validation_checkpoints(state)
             _sync_document_claims(state)
             if any(checkpoint.status == "open" for checkpoint in state.human_checkpoints):
                 state.status = "awaiting_human"
+                explain_blocked_or_paused(
+                    "awaiting_human",
+                    "Document review checkpoints require human confirmation",
+                    [cp.question for cp in state.human_checkpoints if cp.status == "open"],
+                    active_reasoner,
+                    lambda node, event_type, details: _log(state, node, event_type, details),
+                )
                 return state
 
         if simulate_low_confidence:
@@ -412,12 +461,17 @@ def run_case_workflow(
             decision = evaluate_cob_rules(claim["patient"], *policies.values())
             lookups.append((claim, policies, decision))
     except InsurerError as exc:
-        return _block_release(state, "insurer_lookup", str(exc))
+        return _block_release(state, "insurer_lookup", str(exc), active_reasoner)
 
     _reflect(state, "insurer_lookup", "pass", "Verified policy, membership, eligibility, coverage, benefits and rules")
     state.cob_decisions = [decision for _, _, decision in lookups]
     if any(decision["status"] != "determined" for _, _, decision in lookups):
-        return _block_release(state, "cob_decision", "Conflicting or incomplete COB rules require review of insurer configuration")
+        return _block_release(
+            state,
+            "cob_decision",
+            "Conflicting or incomplete COB rules require review of insurer configuration",
+            active_reasoner,
+        )
     state.plan[2].status = "done"
     _reflect(state, "cob_decision", "pass", "Resolved one primary and one secondary payer per claim")
 
@@ -478,6 +532,15 @@ def run_case_workflow(
                         "decision",
                         f"Computed illustrative PT assumption scenarios (deductible_model={deductible_model}); strict default liability remains undetermined",
                     )
+    if drafts and active_reasoner is not None:
+        surgery_claim = next((item for item in state.claims if item.get("kind") == "surgery"), {})
+        drafts = reflect_on_preauth_drafts(
+            drafts,
+            surgery_claim,
+            active_reasoner,
+            lambda node, event_type, details: _log(state, node, event_type, details),
+            lambda check, result, details, action: _reflect(state, check, result, details, action),
+        )
     state.preauth = drafts
     if state.plan[4].status != "skipped":
         state.plan[4].status = "done"
@@ -495,7 +558,12 @@ def _reflect(state: CaseState, check: str, result: str, details: str, action: st
     _log(state, check, "validation", details)
 
 
-def _block_release(state: CaseState, check: str, details: str) -> CaseState:
+def _block_release(
+    state: CaseState,
+    check: str,
+    details: str,
+    reasoner: ReasoningProvider | None = None,
+) -> CaseState:
     state.status = "blocked"
     state.current_node = "cob_decision"
     state.plan[2].status = "pending"
@@ -503,6 +571,13 @@ def _block_release(state: CaseState, check: str, details: str) -> CaseState:
     state.assumption_scenarios = None
     state.preauth = []
     _reflect(state, check, "fail", details, "review_insurer_data_and_retry")
+    explain_blocked_or_paused(
+        "blocked",
+        details,
+        [],
+        reasoner,
+        lambda node, event_type, details_msg: _log(state, node, event_type, details_msg),
+    )
     return state
 
 
