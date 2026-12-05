@@ -18,21 +18,33 @@ def _indian_neural(voice: str) -> bool:
     return bool(re.fullmatch(r"en-IN-[A-Za-z0-9]+Neural", voice))
 
 # Pin the original tracked fixtures. A similarly named or locally replaced file is not trusted.
-_SYNTHETIC_INPUTS = {
-    ("aarav_mri_report.pdf", "16b135edac2a2a676dee42f39146fc8e4869031d53a29d6bc4bd11ca0050cc3e"),
-    ("priya_pt_invoice.png", "6aecae931285b23d790076f476dedaf31dc7b739d588929800a71fb25cb77a6d"),
-    ("surgeon_estimate.jpg", "92bad2ccc4de72d7b4b3cf100cc6a8cee92294857d91e578c19168951a2d9bfa"),
-    ("user_query.txt", "b4807678fc812c88444b543f38c51b2bd5fe54b82c2c0a829c81d18162570334"),
+_SYNTHETIC_INPUTS: dict[str, frozenset[str]] = {
+    "aarav_mri_report.pdf": frozenset({"16b135edac2a2a676dee42f39146fc8e4869031d53a29d6bc4bd11ca0050cc3e"}),
+    "priya_pt_invoice.png": frozenset({"6aecae931285b23d790076f476dedaf31dc7b739d588929800a71fb25cb77a6d"}),
+    "surgeon_estimate.jpg": frozenset({"92bad2ccc4de72d7b4b3cf100cc6a8cee92294857d91e578c19168951a2d9bfa"}),
+    "user_query.txt": frozenset({
+        # Accept both CRLF (Windows) and LF (macOS/Linux) checkouts of the exact tracked transcript.
+        "b4807678fc812c88444b543f38c51b2bd5fe54b82c2c0a829c81d18162570334",
+        "0a5169162a8f1b5291f97077946282570f1ba6fbd612398fafcbdc9a18d522d0",
+    }),
 }
 _MAX_WAV_BYTES = 8 * 1024 * 1024
 
 
 def is_bundled_demo(documents: list[dict]) -> bool:
     """Allow built-in Sen facts or the exact four supplied synthetic inputs."""
-    return not documents or (
-        len(documents) == len(_SYNTHETIC_INPUTS)
-        and {(doc.get("source_filename"), doc.get("sha256")) for doc in documents} == _SYNTHETIC_INPUTS
-    )
+    if not documents:
+        return True
+    if len(documents) != len(_SYNTHETIC_INPUTS):
+        return False
+    seen: set[str] = set()
+    for doc in documents:
+        name = doc.get("source_filename")
+        digest = doc.get("sha256")
+        if name not in _SYNTHETIC_INPUTS or name in seen or digest not in _SYNTHETIC_INPUTS[name]:
+            return False
+        seen.add(name)
+    return len(seen) == len(_SYNTHETIC_INPUTS)
 
 
 def _ssml(voice: str, transcript: str) -> str:
