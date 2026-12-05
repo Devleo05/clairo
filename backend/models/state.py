@@ -61,6 +61,7 @@ class CaseState(BaseModel):
     document_reviews: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
     cob_decisions: List[Dict[str, Any]] = Field(default_factory=list)
     calculations: List[Dict[str, Any]] = Field(default_factory=list)
+    assumption_scenarios: Optional[Dict[str, Any]] = None
     validations: List[ValidationResult] = Field(default_factory=list)
     preauth: List[Dict[str, Any]] = Field(default_factory=list)
     missing_info: List[Dict[str, Any]] = Field(default_factory=list)

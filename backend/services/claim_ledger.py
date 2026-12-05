@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from threading import Lock
 
 from backend.services.calculation import ClaimLine, calculate_line_claim, undetermined
@@ -129,3 +129,133 @@ class ClaimLedger:
         self._balances.update(updates)
         self._posted[claim.claim_id] = receipt
         return deepcopy(receipt)
+
+
+ASSUMPTION_DISCLAIMERS = (
+    "Illustrative assumption only: Priya's PT services are assumed covered under both fictional plans.",
+    "Illustrative assumption only: a valid clinical diagnosis / ICD-10 code is assumed for Priya's PT claim.",
+    "Strict default liability remains undetermined until PT coverage terms and diagnosis are verified.",
+)
+
+
+def _prepare_assumed_policy(policy: dict, pt_cpts: list[str], default_period: dict[str, str]) -> dict:
+    """Deep-copy a fictional policy and enable PT CPT coverage for illustrative estimates only."""
+    copy = deepcopy(policy)
+    copy.pop("verified_role", None)
+    copy.setdefault("coverage_period", dict(default_period))
+    coverage = copy.setdefault("treatment_coverage", {})
+    for cpt in pt_cpts:
+        existing = coverage.get(cpt, {})
+        coverage[cpt] = {
+            **existing,
+            "covered": True,
+            "preauth_required": (
+                existing.get("preauth_required")
+                if existing.get("preauth_required") is not None
+                else False
+            ),
+            "sublimit_paise": existing.get("sublimit_paise"),
+        }
+    return copy
+
+
+def calculate_pt_assumption_scenarios(
+    aarav_claim: dict,
+    aarav_calculation: dict,
+    priya_claim: dict,
+    policy_a: dict,
+    policy_b: dict,
+    deductible_model: str = "family_shared",
+) -> dict | None:
+    """Compute clearly labeled illustrative PT & household rollover scenarios without mutating inputs."""
+    if deductible_model not in {"per_member", "family_shared"}:
+        raise ValueError("Unsupported deductible_model; expected 'per_member' or 'family_shared'")
+    if aarav_calculation.get("status") != "estimated" or not aarav_calculation.get("invariants_passed"):
+        return None
+    priya_billed = priya_claim.get("billed_paise")
+    aarav_billed = aarav_claim.get("billed_paise")
+    if type(priya_billed) is not int or priya_billed <= 0 or type(aarav_billed) is not int or aarav_billed <= 0:
+        return None
+
+    pt_cpts = [code for code in (priya_claim.get("cpts") or priya_claim.get("candidate_cpts") or ["97110"]) if code]
+    pt_cpt = pt_cpts[0]
+    default_period = {"start": "2026-04-01", "end": "2027-03-31"}
+    assumed_a = _prepare_assumed_policy(policy_a, pt_cpts, default_period)
+    assumed_b = _prepare_assumed_policy(policy_b, pt_cpts, default_period)
+
+    priya_order = evaluate_cob_rules(priya_claim["patient"], assumed_a, assumed_b)
+    if priya_order.get("status") != "determined":
+        return None
+    by_insurer = {assumed_a["insurer"]: assumed_a, assumed_b["insurer"]: assumed_b}
+    priya_primary = by_insurer[priya_order["primary"]["insurer"]]
+    priya_secondary = by_insurer[priya_order["secondary"]["insurer"]]
+
+    pt_lines = [ClaimLine("pt-0", pt_cpt, priya_billed)]
+    per_member_pt = calculate_line_claim(
+        priya_claim["claim_id"], priya_billed, pt_lines, priya_primary, priya_secondary,
+    )
+    if per_member_pt.get("status") != "estimated" or not per_member_pt.get("invariants_passed"):
+        return None
+
+    aarav_lines = tuple(
+        ClaimLine(str(index), item["code"], int(item["amount_rupees"]) * 100)
+        for index, item in enumerate(aarav_claim.get("line_items", []))
+        if item.get("code") and type(item.get("amount_rupees")) is int
+    )
+    if not aarav_lines or sum(line.billed_paise for line in aarav_lines) != aarav_billed:
+        return None
+
+    period_start = date.fromisoformat(assumed_a["coverage_period"]["start"])
+    period_end = date.fromisoformat(assumed_a["coverage_period"]["end"])
+    priya_date = min(period_start + timedelta(days=1), period_end)
+    policy_refs = (
+        (assumed_a["insurer"], assumed_a["policy_id"]),
+        (assumed_b["insurer"], assumed_b["policy_id"]),
+    )
+    ledger = ClaimLedger([assumed_a, assumed_b])
+    aarav_receipt = ledger.post(LedgerClaim(
+        aarav_claim["claim_id"], aarav_claim["patient"], period_start, aarav_billed, aarav_lines, policy_refs,
+    ))
+    if aarav_receipt.get("status") != "posted" or not aarav_receipt.get("invariants_passed"):
+        return None
+    family_shared_pt = ledger.post(LedgerClaim(
+        priya_claim["claim_id"], priya_claim["patient"], priya_date, priya_billed, tuple(pt_lines), policy_refs,
+    ))
+    if family_shared_pt.get("status") != "posted" or not family_shared_pt.get("invariants_passed"):
+        return None
+
+    def _household(aarav_calc: dict, priya_calc: dict) -> dict:
+        billed = aarav_calc["billed_paise"] + priya_calc["billed_paise"]
+        primary_paid = aarav_calc["primary"]["payment_paise"] + priya_calc["primary"]["payment_paise"]
+        secondary_paid = aarav_calc["secondary"]["payment_paise"] + priya_calc["secondary"]["payment_paise"]
+        oop = aarav_calc["patient_responsibility_paise"] + priya_calc["patient_responsibility_paise"]
+        return {
+            "currency": "INR",
+            "money_unit": "paise",
+            "billed_paise": billed,
+            "primary_payment_paise": primary_paid,
+            "secondary_payment_paise": secondary_paid,
+            "patient_responsibility_paise": oop,
+            "status": "estimated_with_assumptions",
+            "invariants_passed": (primary_paid + secondary_paid + oop == billed),
+        }
+
+    return {
+        "status": "estimated_with_assumptions",
+        "selected_deductible_model": deductible_model,
+        "assumptions": list(ASSUMPTION_DISCLAIMERS),
+        "scenarios": {
+            "per_member": {
+                "deductible_model": "per_member",
+                "label": "Per-member deductible (Plan B deductible not shared with Aarav)",
+                "priya_pt": {**per_member_pt, "status": "estimated_with_assumptions"},
+                "household": _household(aarav_calculation, per_member_pt),
+            },
+            "family_shared": {
+                "deductible_model": "family_shared",
+                "label": "Family-shared deductible rollover (Plan B deductible satisfied by Aarav's surgery)",
+                "priya_pt": {**family_shared_pt, "status": "estimated_with_assumptions"},
+                "household": _household(aarav_receipt, family_shared_pt),
+            },
+        },
+    }
