@@ -165,3 +165,86 @@ def test_real_tesseract_ocr_fallback_for_scanned_pdf_when_available():
             for item in conflict["candidates"]
         }
     assert result["text"].strip()
+
+
+def test_reconciles_rupee_glyph_ocr_total_conflict_without_bypassing_review():
+    pt_result = {
+        "filename": "priya_pt_invoice.png",
+        "document_type": "pt_invoice",
+        "status": "needs_review",
+        "confidence": 94.0,
+        "text": "Patient: Priya Sen\nPhysical Therapy Evaluation and Therapeutic Exercise\nTOTAL CHARGES: 230,000",
+        "pages": [{
+            "page_number": 1,
+            "source": "priya_pt_invoice.png",
+            "method": "tesseract",
+            "confidence": 94.0,
+            "status": "needs_review",
+            "text": "Patient: Priya Sen\nPhysical Therapy Evaluation and Therapeutic Exercise\nTOTAL CHARGES: 230,000",
+            "amount_conflicts": [{
+                "label": "total charges",
+                "candidates": [
+                    {"method": "default", "label": "total charges", "value_rupees": 230_000, "text": "TOTAL CHARGES: 230,000"},
+                    {"method": "high_contrast", "label": "total charges", "value_rupees": 30_000, "text": "TOTAL CHARGES: 30,000"},
+                    {"method": "currency_crop", "label": "total charges", "value_rupees": 30_000, "text": "30000"},
+                ],
+            }],
+        }],
+    }
+    pt_structured = structure_document(pt_result)
+    assert pt_structured.stated_total_rupees.value == 30_000
+    assert pt_structured.stated_total_rupees.source_filename == "priya_pt_invoice.png"
+    assert pt_structured.stated_total_rupees.page_number == 1
+    assert pt_structured.stated_total_rupees.confidence == 94.0
+    assert pt_structured.stated_total_rupees.evidence_text == "TOTAL CHARGES: 30,000"
+    assert pt_structured.ocr_amount_conflicts
+    assert pt_structured.review_required
+
+    est_text = (
+        "Patient: Aarav Sen\n"
+        "CPT 29888 — Arthroscopically aided ACL reconstruction\nEstimated charge: =3,50,000\n"
+        "CPT 29881 — Arthroscopy, knee, surgical; with meniscectomy\nEstimated charge: =1,00,000\n"
+        "ESTIMATED TOTAL: 24,50,000"
+    )
+    est_result = {
+        "filename": "surgeon_estimate.jpg",
+        "document_type": "surgeon_estimate",
+        "status": "needs_review",
+        "confidence": 92.5,
+        "text": est_text,
+        "pages": [{
+            "page_number": 1,
+            "source": "surgeon_estimate.jpg",
+            "method": "tesseract",
+            "confidence": 92.5,
+            "status": "needs_review",
+            "text": est_text,
+            "amount_conflicts": [{
+                "label": "estimated total",
+                "candidates": [
+                    {"method": "default", "label": "estimated total", "value_rupees": 2_450_000, "text": "ESTIMATED TOTAL: 24,50,000"},
+                    {"method": "high_contrast", "label": "estimated total", "value_rupees": 450_000, "text": "ESTIMATED TOTAL: =4,50,000"},
+                    {"method": "currency_crop", "label": "estimated total", "value_rupees": 450_000, "text": "450000"},
+                ],
+            }],
+        }],
+    }
+    est_structured = structure_document(est_result)
+    assert est_structured.stated_total_rupees.value == 450_000
+    assert est_structured.validation[0].passed
+    assert est_structured.ocr_amount_conflicts
+    assert est_structured.review_required
+
+    # If the agreed crop/contrast value does NOT equal the line-item sum, do not falsely reconcile.
+    bad_est = {**est_result, "pages": [{**est_result["pages"][0], "amount_conflicts": [{
+        "label": "estimated total",
+        "candidates": [
+            {"method": "default", "label": "estimated total", "value_rupees": 2_450_000, "text": "ESTIMATED TOTAL: 24,50,000"},
+            {"method": "high_contrast", "label": "estimated total", "value_rupees": 440_000, "text": "ESTIMATED TOTAL: =4,40,000"},
+            {"method": "currency_crop", "label": "estimated total", "value_rupees": 440_000, "text": "440000"},
+        ],
+    }]}]}
+    bad_structured = structure_document(bad_est)
+    assert bad_structured.stated_total_rupees.value == 2_450_000
+    assert not bad_structured.validation[0].passed
+    assert bad_structured.review_required

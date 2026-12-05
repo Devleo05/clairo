@@ -89,6 +89,49 @@ def _amount(text: str) -> Optional[int]:
     return int(match.group(1).replace(",", "")) if match else None
 
 
+def _reconcile_stated_total(
+    stated_total: EvidenceField[Any],
+    ocr_amount_conflicts: List[Dict[str, Any]],
+    doc_type: str,
+    line_items: List[StructuredLineItem],
+) -> EvidenceField[Any]:
+    """Prefer agreed high-contrast/crop OCR totals when default OCR misreads currency glyphs.
+
+    Conflicts and review_required stay intact so human verification is never bypassed.
+    """
+    if stated_total.value is None or not ocr_amount_conflicts:
+        return stated_total
+    for conflict in ocr_amount_conflicts:
+        if conflict.get("label") not in {"total charges", "estimated total"}:
+            continue
+        by_method = {
+            item.get("method"): item
+            for item in conflict.get("candidates", [])
+            if isinstance(item, dict) and item.get("method")
+        }
+        high_contrast = by_method.get("high_contrast")
+        currency_crop = by_method.get("currency_crop")
+        if not high_contrast or not currency_crop:
+            continue
+        reconciled = high_contrast.get("value_rupees")
+        if not isinstance(reconciled, int) or isinstance(reconciled, bool) or reconciled <= 0:
+            continue
+        if reconciled != currency_crop.get("value_rupees"):
+            continue
+        if doc_type == "surgeon_estimate":
+            if not line_items or any(item.amount_rupees.value is None for item in line_items):
+                continue
+            if sum(item.amount_rupees.value or 0 for item in line_items) != reconciled:
+                continue
+        return stated_total.model_copy(
+            update={
+                "value": reconciled,
+                "evidence_text": high_contrast.get("text") or stated_total.evidence_text,
+            }
+        )
+    return stated_total
+
+
 def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
     """Structure fixture fields while retaining page provenance and uncertainty."""
     filename = str(extraction_result.get("filename") or "unknown")
@@ -186,6 +229,8 @@ def structure_document(extraction_result: Dict[str, Any]) -> StructuredDocument:
                 code=_field(code, evidence_page, line.strip()),
                 confirmation_status="candidate",
             ))
+
+    stated_total = _reconcile_stated_total(stated_total, ocr_amount_conflicts, doc_type, line_items)
 
     validations: List[DocumentValidation] = []
     if doc_type == "surgeon_estimate":

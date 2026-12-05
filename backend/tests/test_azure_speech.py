@@ -90,3 +90,29 @@ def test_neural_speech_is_blocked_for_non_fixture_uploads():
         assert "restricted" in result["audio_reason"]
     finally:
         del _CASES[url.rsplit("/", 1)[-1]]
+
+
+def test_bundled_demo_accepts_both_lf_and_crlf_transcript_hashes():
+    root = Path(__file__).resolve().parents[2] / "mock_data" / "inputs"
+    base_docs = [
+        {"source_filename": name, "sha256": sha256((root / name).read_bytes()).hexdigest()}
+        for name in ("aarav_mri_report.pdf", "priya_pt_invoice.png", "surgeon_estimate.jpg")
+    ]
+    raw_query = (root / "user_query.txt").read_bytes()
+    lf_bytes = raw_query.replace(b"\r\n", b"\n")
+    crlf_bytes = lf_bytes.replace(b"\n", b"\r\n")
+
+    lf_docs = [*base_docs, {"source_filename": "user_query.txt", "sha256": sha256(lf_bytes).hexdigest()}]
+    crlf_docs = [*base_docs, {"source_filename": "user_query.txt", "sha256": sha256(crlf_bytes).hexdigest()}]
+    assert is_bundled_demo(lf_docs)
+    assert is_bundled_demo(crlf_docs)
+
+    # Duplicate user_query.txt (LF + CRLF) cannot substitute for a missing fixture.
+    duplicate_query = [
+        *base_docs[:2],
+        {"source_filename": "user_query.txt", "sha256": sha256(lf_bytes).hexdigest()},
+        {"source_filename": "user_query.txt", "sha256": sha256(crlf_bytes).hexdigest()},
+    ]
+    assert not is_bundled_demo(duplicate_query)
+    tampered = [*base_docs, {"source_filename": "user_query.txt", "sha256": sha256(lf_bytes + b" ").hexdigest()}]
+    assert not is_bundled_demo(tampered)
