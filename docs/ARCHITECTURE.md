@@ -15,7 +15,7 @@ flowchart LR
     Agent --> COB["Integer-paise COB engine"]
     Ledger["Separate claim posting and policy-period ledger"] --> COB
     API --> Artifacts["Case report, two clinical drafts and speech transcript"]
-    Artifacts --> Speech["Windows Speech (OneCore or desktop)<br/>WAV and timed transcript"]
+    Artifacts --> Speech["Windows Speech / macOS say+afconvert<br/>WAV and transcript"]
 ```
 
 ## Agent control flow
@@ -47,14 +47,14 @@ These nodes describe the workflow, with review and error detail visible through 
 | Path | Responsibility |
 |---|---|
 | `frontend/src/app/` | Case intake, checkpoints, cost flow and table, downloads, theme, and media controls |
-| `backend/agents/orchestrator.py` | Scenario orchestration, conditional tool use and review gates |
-| `backend/api/cases.py` | Multipart intake, revision and artifact boundaries |
+| `backend/agents/orchestrator.py`, `backend/services/llm_reasoner.py` | Scenario orchestration, conditional tool use, review gates, and opt-in LLM reasoning/reflection (`DUCO_LLM_PROVIDER=off` by default) |
+| `backend/api/cases.py` | Multipart intake, revision, opt-in assumption scenarios, and artifact boundaries |
 | `backend/api/mock_insurers.py`, `backend/services/insurers.py` | Fictional endpoints and typed insurer calls with audit outcomes |
-| `backend/services/intake.py`, `extraction.py`, `document_structuring.py` | Transcript, document extraction, provenance and field evidence |
-| `backend/services/calculation.py`, `cob.py`, `money.py` | Financial validation, coverage math and integer currency |
-| `backend/services/claim_ledger.py` | Separate repricing and atomic in-memory posting |
-| `backend/services/outputs.py`, `case_report.py` | Clinical drafts, consolidated PDF and patient narration |
-| `backend/api/audio_voices.py`, `backend/services/local_speech.py`, `azure_speech.py` | Voice discovery, short preview, local speech and optional Azure adapter |
+| `backend/services/intake.py`, `extraction.py`, `document_structuring.py` | Transcript, document extraction, cross-OS OCR reconciliation, provenance, and ICD-10/CPT candidates |
+| `backend/services/calculation.py`, `cob.py`, `money.py` | Financial validation, coverage math and integer currency (isolated from LLM) |
+| `backend/services/claim_ledger.py` | Repricing, atomic in-memory posting, and opt-in illustrative PT rollover scenarios |
+| `backend/services/outputs.py`, `case_report.py` | Compliant clinical drafts (ICD-10, medical necessity, secondary EOB, sign-off), consolidated PDF and patient narration |
+| `backend/api/audio_voices.py`, `backend/services/local_speech.py`, `macos_speech.py`, `azure_speech.py` | Voice discovery, short preview, Windows & macOS offline speech, and optional Azure adapter |
 | `mock_data/`, `backend/tests/`, `frontend/tests/` | Synthetic fixtures and oracles, negative cases and browser rehearsals |
 
 [Financial rules and traceability](IMPLEMENTATION.md) · [Manual workflow](../TESTSTEPS.md)

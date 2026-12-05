@@ -8,7 +8,9 @@ Plan A (Insurer1) covers Priya as policyholder and Aarav as dependent. Plan B (I
 
 The engine applies exclusions, CPT sublimits, the remaining deductible, insurer coinsurance, copay and the remaining benefit limit, in that order. After pre-deductible limits, the deductible is capped at covered expenses. The insurer’s share is the post-deductible amount times its coinsurance rate, less copay, clamped at zero and capped by remaining benefits and eligible expenses. Amounts use integer paise and rates use basis points with half-up rounding. Largest-remainder allocation with stable line IDs distributes primary payments across eligible lines. The secondary evaluates its own coverage and terms on amounts still unpaid, capped by the outstanding balance. Patient responsibility is billed minus both payments when terms are sufficient. Reconciliation validates bounds and totals before publication.
 
-For Aarav, ₹4,50,000 less the ₹10,000 primary deductible leaves ₹4,40,000. At 80% the primary pays ₹3,52,000. The secondary pays 70% of the remaining ₹98,000, or ₹68,600. Patient responsibility is ₹29,400. Priya has a ₹30,000 invoice but missing PT diagnosis and coverage terms. Her and the household’s patient liability remain undetermined. [Sen oracle](../mock_data/expected_outputs/sen_scenario_oracle.json)
+For Aarav, ₹4,50,000 less the ₹10,000 primary deductible leaves ₹4,40,000. At 80% the primary pays ₹3,52,000. The secondary pays 70% of the remaining ₹98,000, or ₹68,600. Patient responsibility is ₹29,400. Priya has a ₹30,000 invoice but missing PT diagnosis and coverage terms. By default, her and the household’s patient liability remain undetermined. [Sen oracle](../mock_data/expected_outputs/sen_scenario_oracle.json)
+
+An opt-in assumption mode (`assumption_mode=true` on `POST /api/cases/{case_id}/run`, surfaced via a default-OFF toggle in the dashboard) computes clearly labeled illustrative PT and deductible-rollover scenarios on deep-copied policies without altering default `cannot_determine` outputs: `per_member` (Plan A ₹21,000, Plan B ₹0, Priya OOP ₹9,000, Household OOP ₹38,400) and `family_shared` rollover where Plan B's ₹10,000 deductible is satisfied by Aarav's surgery (Plan A ₹21,000, Plan B ₹7,200, Priya OOP ₹1,800, Household OOP ₹31,200).
 
 The separate in-memory ledger sets deductible and benefit balances by insurer, policy and inclusive service period. The same policy shares its balances across covered members and payer roles. Claims are ordered by service date and stable identity. Eligible posting commits both payer updates atomically, identical retries reuse the result, and conflicting duplicates or out-of-order insertion are rejected. Estimates, failed calculations and unresolved claims consume nothing. The Sen dashboard remains estimate-only.
 
@@ -25,7 +27,7 @@ Preauthorization is checked per surgery CPT per insurer. Mock submission prerequ
 
 The female voice delivers Priya’s case briefing as well as Aarav’s. Priya is the patient in the demo. The Windows voice itself is Heera. The UI uses anonymous icons and accessible labels. The installed voices endpoint supplies actual availability. Selected speech is synthesized from the current validated results into downloadable WAV, with lakh/thousand/rupee phrasing and synthesis bookmarks for highlighted transcript segments. Explicit voice requests are never silently switched. Generating new speech or changing voice invalidates the previous player output. If the selected voice cannot synthesize, the transcript is retained. Preview uses a short fixed synthetic sample and stops other playback.
 
-On Windows, `npm start` enables offline speech. For a manual API launch use `DUCO_TTS=windows`. The [voice endpoint](http://127.0.0.1:8017/api/audio/voices) reports available Windows Runtime and desktop voices. The picker prefers Mark and Heera and selects an installed alternative by gender when needed. Windows PowerShell is sufficient for OneCore synthesis. The app uses OS-installed voice binaries.
+On Windows, `npm start` enables offline speech (`DUCO_TTS=windows`). On macOS, `npm start` automatically enables offline speech (`DUCO_TTS=macos`) when `/usr/bin/say` and `/usr/bin/afconvert` are available, discovering installed English voices (preferring Indian English voices such as Rishi / Veena, then Daniel / Samantha) and synthesizing 16-bit PCM WAV with temp cleanup and transcript fallback. For a manual API launch use `DUCO_TTS=windows` or `DUCO_TTS=macos`. The [voice endpoint](http://127.0.0.1:8017/api/audio/voices) reports available offline and Azure voices without ever silently substituting unavailable voices.
 
 There is an opt-in Azure REST adapter for the bundled synthetic case. It requires network access, an Azure Speech resource, `DUCO_TTS=azure`, `AZURE_SPEECH_REGION` and `AZURE_SPEECH_KEY`. The optional `DUCO_TTS_VOICE` defaults to `en-IN-NeerjaNeural` on that provider path. The voice picker offers the two verified Windows choices. Exact synthetic case gating and fallback are regression-tested with mocked Azure responses. Live Azure synthesis was not verified for this release. Do not enable it for real patient data. Keep credentials in the local process environment and outside Git.
 
@@ -56,10 +58,10 @@ Verified describes the scoped synthetic behavior. Partial identifies the gap alo
 
 | Gate | Observed result |
 |---|---|
-| Backend with Tesseract and Windows speech flag | 78 passed, 0 skipped, 0 failed. `pip check` found no broken requirements. |
-| Frontend | Standalone TypeScript, full ESLint, cost-flow regression and production build passed. |
-| Voice | Edge verified installed Mark as default, actual Heera preview and generation, speech markers, persisted selection and two anonymous voice icons. |
-| Integrated | Edge on the release build passed four-file intake and missing-file repair, OCR amount rejection and correction, reviewer resume, Sen totals, three PDFs, mock pending status, non-silent speech playback and WAV download, timeout recovery, keyboard theming and 390 px overflow checks. |
+| Backend (macOS cross-OS release check, default flags) | **91 passed, 3 skipped** (2 Windows TTS + 1 opt-in live macOS TTS), **0 failed (94 total)**. Live `DUCO_VERIFY_MACOS_TTS=1` passed with Rishi (`en-IN`). `pip check` found no broken requirements. |
+| Frontend | `test:cost-flow`, `tsc --noEmit`, `eslint`, and the Next.js 16.5.0 Turbopack production build all passed. |
+| Git hygiene | `git log --first-parent main --no-merges --oneline` shows only `Initial commit`; all 73 subsequent non-merge commits use semantic prefixes (`feat`, `docs`, `test`, `fix`, `chore`, `style`). |
+| Prior Windows release & Edge checks | 78 backend checks (with `DUCO_VERIFY_WINDOWS_TTS=1`), Mark/Heera voice switching, four-file intake, missing-file repair, three PDFs, timeout recovery, theming, and 390 px checks passed on Windows/Edge. |
 
 ## Limits and release controls
 
