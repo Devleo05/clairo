@@ -81,3 +81,69 @@ export function buildCostFlow(
     },
   ];
 }
+
+export interface AssumptionScenarioEntry {
+  deductible_model: string;
+  label: string;
+  priya_pt?: {
+    billed_paise?: number | null;
+    primary?: { insurer?: string; payment_paise?: number | null };
+    secondary?: { insurer?: string; payment_paise?: number | null };
+    patient_responsibility_paise?: number | null;
+    status?: string;
+  };
+  household?: {
+    billed_paise?: number | null;
+    primary_payment_paise?: number | null;
+    secondary_payment_paise?: number | null;
+    patient_responsibility_paise?: number | null;
+    status?: string;
+    invariants_passed?: boolean;
+  };
+}
+
+export interface AssumptionScenarios {
+  status: string;
+  selected_deductible_model?: string;
+  assumptions?: string[];
+  scenarios?: Record<string, AssumptionScenarioEntry>;
+}
+
+export interface AssumptionScenarioRow {
+  key: string;
+  label: string;
+  primaryInsurer: string;
+  primaryPaymentPaise: number | null;
+  secondaryInsurer: string;
+  secondaryPaymentPaise: number | null;
+  priyaOopPaise: number | null;
+  householdOopPaise: number | null;
+  status: string;
+}
+
+/** Maps backend illustrative PT & rollover scenarios without performing frontend arithmetic. */
+export function buildAssumptionScenarioRows(
+  assumptionScenarios?: AssumptionScenarios | null,
+): AssumptionScenarioRow[] {
+  const scenarios = assumptionScenarios?.scenarios;
+  if (!scenarios) return [];
+  const preferredOrder = ["per_member", "family_shared"];
+  const keys = [
+    ...preferredOrder.filter((key) => key in scenarios),
+    ...Object.keys(scenarios).filter((key) => !preferredOrder.includes(key)),
+  ];
+  return keys.map((key) => {
+    const entry = scenarios[key];
+    return {
+      key,
+      label: entry?.label || key,
+      primaryInsurer: entry?.priya_pt?.primary?.insurer || "Plan A",
+      primaryPaymentPaise: amountOrUnknown(entry?.priya_pt?.primary?.payment_paise),
+      secondaryInsurer: entry?.priya_pt?.secondary?.insurer || "Plan B",
+      secondaryPaymentPaise: amountOrUnknown(entry?.priya_pt?.secondary?.payment_paise),
+      priyaOopPaise: amountOrUnknown(entry?.priya_pt?.patient_responsibility_paise),
+      householdOopPaise: amountOrUnknown(entry?.household?.patient_responsibility_paise),
+      status: entry?.household?.status || assumptionScenarios?.status || "estimated_with_assumptions",
+    };
+  });
+}

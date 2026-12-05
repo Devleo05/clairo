@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { buildCostFlow, type CostCalculation } from "./costFlow";
+import { buildAssumptionScenarioRows, buildCostFlow, type CostCalculation } from "./costFlow";
 import { financialFields, formatINR, label, type CaseDocument, type CaseState, type DocumentReview } from "./caseDashboard";
 import ReviewCheckpoint from "./ReviewCheckpoint";
 import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
@@ -112,6 +112,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [simLowConf, setSimLowConf] = useState(false);
   const [simMismatch, setSimMismatch] = useState(false);
+  const [showAssumptions, setShowAssumptions] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [letterModal, setLetterModal] = useState<{ insurer: string; content: string } | null>(null);
   const [audioBriefing, setAudioBriefing] = useState<Briefing | null>(null);
@@ -127,6 +128,7 @@ export default function DashboardPage() {
   const loading = activity !== null;
   const casePath = caseState ? `/${caseState.case_id}` : "";
   const summary = caseState?.financial_summary;
+  const assumptionRows = buildAssumptionScenarioRows(caseState?.assumption_scenarios);
 
   async function perform(message: string, action: () => Promise<void>) {
     if (loading) return;
@@ -143,6 +145,7 @@ export default function DashboardPage() {
 
   async function runCase(path: string, simulate = false) {
     const params = new URLSearchParams();
+    params.set("assumption_mode", "true");
     if (simulate) {
       params.set("simulate_low_confidence", String(simLowConf));
       params.set("simulate_total_mismatch", String(simMismatch));
@@ -162,6 +165,7 @@ export default function DashboardPage() {
   function runScenario() {
     void perform(selectedFiles.length ? "Uploading and processing inputs" : "Running Sen scenario", async () => {
       setCaseState(null);
+      setShowAssumptions(false);
       setVoice(null);
       setLetterModal(null);
       setAudioBriefing(null);
@@ -334,6 +338,58 @@ export default function DashboardPage() {
                     </div>
                   ))}
                 </dl>
+                {assumptionRows.length > 0 && (
+                  <div className="assumption-block">
+                    <label className="check-control assumption-toggle">
+                      <input
+                        type="checkbox"
+                        checked={showAssumptions}
+                        onChange={(event) => setShowAssumptions(event.target.checked)}
+                      />
+                      Show illustrative PT &amp; deductible rollover scenarios (assumes PT covered)
+                    </label>
+                    {showAssumptions && (
+                      <section className="assumption-panel" aria-label="Illustrative PT and deductible rollover scenarios">
+                        <span className="status-tag" data-status="pending">
+                          <Icon name="warning" />
+                          Illustrative assumption — PT coverage &amp; ICD-10 not confirmed in policy/invoice
+                        </span>
+                        <table className="flow-table">
+                          <caption className="sr-only">
+                            Comparison of illustrative per-member and family-shared deductible rollover scenarios
+                          </caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">Deductible model</th>
+                              <th scope="col">Plan A (Primary)</th>
+                              <th scope="col">Plan B (Secondary)</th>
+                              <th scope="col">Priya OOP</th>
+                              <th scope="col">Household OOP</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {assumptionRows.map((row) => (
+                              <tr key={row.key}>
+                                <th scope="row">{row.label}</th>
+                                <td className={row.primaryPaymentPaise === null ? undefined : "money"}>{formatINR(row.primaryPaymentPaise)}</td>
+                                <td className={row.secondaryPaymentPaise === null ? undefined : "money"}>{formatINR(row.secondaryPaymentPaise)}</td>
+                                <td className={row.priyaOopPaise === null ? undefined : "money"}>{formatINR(row.priyaOopPaise)}</td>
+                                <td className={row.householdOopPaise === null ? undefined : "money"}>{formatINR(row.householdOopPaise)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        {!!caseState.assumption_scenarios?.assumptions?.length && (
+                          <ul className="assumption-notes muted">
+                            {caseState.assumption_scenarios.assumptions.map((note, index) => (
+                              <li key={index}>{note}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    )}
+                  </div>
+                )}
               </section>
             )}
 

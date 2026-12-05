@@ -1,4 +1,4 @@
-import type { CostCalculation } from "./costFlow";
+import type { AssumptionScenarios, CostCalculation } from "./costFlow";
 
 export type Amount = number | null | undefined;
 
@@ -84,6 +84,7 @@ export interface CaseState {
       secondary?: CostCalculation["secondary"] & { deductible_applied_paise: number; copay_paise: number };
     })[];
   } | null;
+  assumption_scenarios?: AssumptionScenarios | null;
   preauth: {
     insurer: string;
     coverage_designation: string;
