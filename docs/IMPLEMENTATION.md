@@ -37,7 +37,7 @@ Verified describes the scoped synthetic behavior. Partial identifies the gap alo
 |---|---|
 | 40% · FR-03 intent and planning | Partial. Actual transcript yields surgery/PT/payers/cost/preauth intents. Scenario template and supported intent set bound planning. `test_intake_workflow.py` |
 | FR-10 two insurer APIs | Verified. Typed policy/member/eligibility/coverage/benefits/COB tool responses and audit. `test_case_insurers.py` |
-| FR-15 reflection and validation | Partial. Tool results, bounded OCR retries, read retries and financial validation drive state. Independent LLM reflection is absent. `test_orchestrator.py` |
+| FR-15 reflection and validation | Verified (deterministic) + opt-in LLM reflection. Tool results, bounded OCR retries, read retries and financial validation drive state. Optional `DUCO_LLM_PROVIDER` (`gemini` or `openai`, `off` by default) adds bounded (max 2 iterations) pre-auth draft critique, intent extraction, and pause/block explanations with deterministic fallback; never touches financial math. `test_orchestrator.py`, `test_llm_reasoner.py` |
 | FR-16 conditional execution, FR-17 HITL | Verified. Missing-file repair, wrong amounts, re-review, blocked lookup and recovery. `test_submission_gates.py`, browser workflow |
 | FR-25 audit, FR-27 multi-case state | Partial. Case IDs and timestamped events support in-process review. Complete invocation provenance and restart durability are absent. |
 | 20% · FR-01 four inputs, FR-02 classification | Verified four inputs and upload guards. General classification is partial and filename-assisted. `test_e2e_integration.py`, browser workflow |
