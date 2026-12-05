@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 import uuid
 
 from backend.models.state import AuditEvent, CaseState, HumanCheckpoint, PlanStep, ValidationResult
 from backend.services.calculation import ClaimLine, calculate_line_claim, undetermined
+from backend.services.claim_ledger import calculate_pt_assumption_scenarios
 from backend.services.cob import evaluate_cob_rules
 from backend.services.extraction import validate_cpt_code
 from backend.services.insurers import InsurerClient, InsurerError
@@ -257,6 +258,8 @@ def run_case_workflow(
     simulate_low_confidence: bool = False,
     simulate_total_mismatch: bool = False,
     insurer_scenario: str | None = None,
+    assumption_mode: bool = False,
+    deductible_model: Literal["per_member", "family_shared"] = "family_shared",
 ) -> CaseState:
     """Execute the conditional multi-agent graph until completion or HITL checkpoint."""
     if state.current_node == "done" or state.status == "awaiting_human":
@@ -380,6 +383,7 @@ def run_case_workflow(
     state.status = "running"
     state.cob_decisions = []
     state.calculations = []
+    state.assumption_scenarios = None
     state.preauth = []
     client = InsurerClient(lambda details: _log(state, "insurer_lookup", "tool_call", details), insurer_scenario)
     lookups = []
@@ -433,6 +437,28 @@ def run_case_workflow(
     state.plan[3].status = "done"
     _reflect(state, "math", "pass", "Reconciled payable estimates and retained explicit unknown outcomes")
     state.calculations = calculations
+    if assumption_mode:
+        by_kind = {claim["kind"]: (claim, policies, calc) for (claim, policies, _), calc in zip(lookups, calculations)}
+        if "surgery" in by_kind and "physical_therapy" in by_kind:
+            aarav_claim, aarav_policies, aarav_calc = by_kind["surgery"]
+            priya_claim, _, _ = by_kind["physical_therapy"]
+            policy_list = list(aarav_policies.values())
+            if len(policy_list) == 2:
+                state.assumption_scenarios = calculate_pt_assumption_scenarios(
+                    aarav_claim,
+                    aarav_calc,
+                    priya_claim,
+                    policy_list[0],
+                    policy_list[1],
+                    deductible_model=deductible_model,
+                )
+                if state.assumption_scenarios is not None:
+                    _log(
+                        state,
+                        "calculation",
+                        "decision",
+                        f"Computed illustrative PT assumption scenarios (deductible_model={deductible_model}); strict default liability remains undetermined",
+                    )
     state.preauth = drafts
     if state.plan[4].status != "skipped":
         state.plan[4].status = "done"
@@ -455,6 +481,7 @@ def _block_release(state: CaseState, check: str, details: str) -> CaseState:
     state.current_node = "cob_decision"
     state.plan[2].status = "pending"
     state.calculations = []
+    state.assumption_scenarios = None
     state.preauth = []
     _reflect(state, check, "fail", details, "review_insurer_data_and_retry")
     return state

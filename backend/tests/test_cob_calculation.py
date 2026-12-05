@@ -80,3 +80,61 @@ def test_priya_pt_missing_coverage_cannot_determine():
     )
     assert res["status"] == "cannot_determine"
     assert "primary_coverage:97110" in res["missing_fields"]
+
+
+def test_workflow_assumption_mode_is_opt_in_and_preserves_default_undetermined():
+    from fastapi.testclient import TestClient
+
+    from backend.api.cases import _CASES
+    from backend.main import app
+
+    client = TestClient(app)
+    default_id = client.post("/api/cases", json={}).json()["case_id"]
+    optin_id = client.post("/api/cases", json={}).json()["case_id"]
+    try:
+        default_res = client.post(f"/api/cases/{default_id}/run")
+        assert default_res.status_code == 200
+        default_data = default_res.json()
+        assert default_data["assumption_scenarios"] is None
+        assert default_data["financial_summary"]["household"]["patient_responsibility_paise"] is None
+        priya_default = next(c for c in default_data["calculations"] if c["claim_id"] == "CLM-PRIYA-PT")
+        assert priya_default["status"] == "cannot_determine"
+
+        optin_res = client.post(
+            f"/api/cases/{optin_id}/run",
+            params={"assumption_mode": "true", "deductible_model": "family_shared"},
+        )
+        assert optin_res.status_code == 200
+        optin_data = optin_res.json()
+        # Strict default figures stay undetermined even when opt-in assumption scenarios are returned.
+        assert optin_data["financial_summary"]["household"]["patient_responsibility_paise"] is None
+        priya_strict = next(c for c in optin_data["calculations"] if c["claim_id"] == "CLM-PRIYA-PT")
+        assert priya_strict["status"] == "cannot_determine"
+
+        scenarios = optin_data["assumption_scenarios"]
+        assert scenarios is not None
+        assert scenarios["status"] == "estimated_with_assumptions"
+        assert scenarios["selected_deductible_model"] == "family_shared"
+        assert scenarios["assumptions"]
+
+        per_member = scenarios["scenarios"]["per_member"]
+        assert per_member["priya_pt"]["primary"]["payment_paise"] == 2_100_000
+        assert per_member["priya_pt"]["secondary"]["payment_paise"] == 0
+        assert per_member["priya_pt"]["patient_responsibility_paise"] == 900_000
+        assert per_member["household"]["patient_responsibility_paise"] == 3_840_000
+        assert per_member["household"]["invariants_passed"] is True
+
+        family_shared = scenarios["scenarios"]["family_shared"]
+        assert family_shared["priya_pt"]["primary"]["payment_paise"] == 2_100_000
+        assert family_shared["priya_pt"]["secondary"]["payment_paise"] == 720_000
+        assert family_shared["priya_pt"]["patient_responsibility_paise"] == 180_000
+        assert family_shared["household"]["patient_responsibility_paise"] == 3_120_000
+        assert family_shared["household"]["invariants_passed"] is True
+
+        assert any(
+            event["node"] == "calculation" and "assumption scenarios" in event["details"]
+            for event in optin_data["audit"]
+        )
+    finally:
+        _CASES.pop(default_id, None)
+        _CASES.pop(optin_id, None)

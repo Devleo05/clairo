@@ -131,6 +131,8 @@ def run_case(
     simulate_low_confidence: bool = False,
     simulate_total_mismatch: bool = False,
     insurer_scenario: Literal["timeout", "error_500", "lapsed"] | None = None,
+    assumption_mode: bool = False,
+    deductible_model: Literal["per_member", "family_shared"] = "family_shared",
 ):
     if case_id not in _CASES:
         raise HTTPException(status_code=404, detail="Case not found")
@@ -140,6 +142,8 @@ def run_case(
         simulate_low_confidence=simulate_low_confidence,
         simulate_total_mismatch=simulate_total_mismatch,
         insurer_scenario=insurer_scenario,
+        assumption_mode=assumption_mode,
+        deductible_model=deductible_model,
     )
     with _CASE_WRITE_LOCK:
         if _CASES[case_id] is not base:
