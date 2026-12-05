@@ -308,6 +308,10 @@ select, .input-field input { color: var(--ink); background: var(--surface); bord
 .briefing-controls .player-button { min-height: 36px; min-width: 36px; padding: .35rem; }
 .briefing-controls .player-button .icon { width: 1.15rem; height: 1.15rem; }
 .briefing-controls input[type="range"] { accent-color: var(--focus); cursor: pointer; min-width: 0; }
+.assumption-block { margin-top: .9rem; padding-top: .75rem; border-top: 1px solid var(--line); display: grid; gap: .65rem; }
+.assumption-toggle { font-weight: 600; font-size: .85rem; }
+.assumption-panel { background: var(--wash); border: 1px solid var(--line); border-radius: 4px; padding: .75rem; display: grid; gap: .6rem; overflow-x: auto; }
+.assumption-notes { font-size: .78rem; display: grid; gap: .2rem; padding-left: 1rem; list-style: disc; }
 .briefing-controls .audio-progress { flex: 2 1 12rem; min-width: 0; }
 .audio-progress input { width: 100%; }
 .briefing-options { display: flex; align-items: center; gap: .4rem; }
