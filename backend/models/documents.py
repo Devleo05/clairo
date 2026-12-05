@@ -38,6 +38,7 @@ class CodeCandidate(BaseModel):
     code_system: str
     code: EvidenceField[str]
     confirmation_status: str = "candidate"
+    description: Optional[str] = None
 
 
 class DocumentValidation(BaseModel):
@@ -60,6 +61,7 @@ class StructuredDocument(BaseModel):
     line_items: List[StructuredLineItem] = Field(default_factory=list)
     stated_total_rupees: EvidenceField[int]
     candidate_codes: List[CodeCandidate] = Field(default_factory=list)
+    candidate_icd10_codes: List[CodeCandidate] = Field(default_factory=list)
     icd10_code: EvidenceField[str]
     validation: List[DocumentValidation] = Field(default_factory=list)
     review_required: bool = False

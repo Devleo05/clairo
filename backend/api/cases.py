@@ -286,8 +286,28 @@ def _preauth_document_parameters(state: CaseState, claim: Dict[str, Any], match:
         findings = [item.get("text", "MISSING") for item in findings]
     line_items = [item for item in claim.get("line_items", []) if item["code"] in claim.get("cpts", [])]
     sources = {doc["document_type"]: doc["source_filename"] for doc in state.documents}
+    mri_doc = next((doc for doc in state.documents if doc.get("document_type") == "mri_report"), None)
     mri_source = sources.get("mri_report", "Sen scenario MRI fixture")
     estimate_source = sources.get("surgeon_estimate", "Sen scenario surgeon estimate fixture")
+    confirmed_icd10 = (
+        state.document_reviews.get(mri_doc["source_filename"], {}).get("confirmed_icd10_codes")
+        if mri_doc
+        else None
+    )
+    candidate_icd10 = mri_doc.get("candidate_icd10_codes", []) if mri_doc else [
+        {
+            "code": {"value": "S83.51-"},
+            "description": "Complete tear of ACL (laterality unspecified in MRI; e.g., S83.511A right / S83.512A left, initial encounter)",
+        },
+        {
+            "code": {"value": "S83.2-"},
+            "description": "Medial meniscus tear (laterality unspecified in MRI; e.g., S83.241A right / S83.242A left, initial encounter)",
+        },
+    ]
+    primary_match = next((p for p in state.preauth if p.get("coverage_designation") == "primary"), None)
+    primary_insurer_name = (
+        f"{primary_match['insurer']} (Primary)" if primary_match else "Insurer2 (Plan B)"
+    )
     return {
         "designation": match["coverage_designation"],
         "patient_name": claim.get("patient"),
@@ -300,6 +320,9 @@ def _preauth_document_parameters(state: CaseState, claim: Dict[str, Any], match:
         "policyholder_name": match["policyholder_name"],
         "mri_source": mri_source,
         "estimate_source": estimate_source,
+        "confirmed_icd10_codes": confirmed_icd10,
+        "candidate_icd10_codes": candidate_icd10,
+        "primary_insurer_name": primary_insurer_name,
     }
 
 
