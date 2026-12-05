@@ -135,7 +135,13 @@ try {
   env.NEXT_PUBLIC_API_BASE = api;
   env.DUCO_LOCAL_LAUNCHER = "1";
   env.DUCO_DASHBOARD_ORIGINS = `${dashboard},http://${host}:${dashboardPort}`;
-  env.DUCO_TTS = windows ? "windows" : "";
+  if (!env.DUCO_TTS) {
+    const macosSpeech =
+      process.platform === "darwin" &&
+      existsSync("/usr/bin/say") &&
+      existsSync("/usr/bin/afconvert");
+    env.DUCO_TTS = windows ? "windows" : macosSpeech ? "macos" : "";
+  }
   await Promise.all([checkPort(apiPort), checkPort(dashboardPort)]);
   checkDependencies();
   if (!stopping) {
