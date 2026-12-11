@@ -7,6 +7,7 @@ import ReviewCheckpoint from "./ReviewCheckpoint";
 import BriefingPlayer, { type Briefing } from "./BriefingPlayer";
 import VoicePicker, { type VoicePickerHandle } from "./VoicePicker";
 import Icon, { StatusIcon } from "./Icon";
+import SankeyCostFlow from "./SankeyCostFlow";
 import ThemeToggle from "./ThemeToggle";
 import SelectedFiles from "./SelectedFiles";
 
@@ -37,6 +38,7 @@ function CostFlowView({
   return (
     <section aria-label={title} className="flow">
       <h3>{title}</h3>
+      <SankeyCostFlow title={title} calculation={calculation} workflowStatus={workflowStatus} />
       <ol className="flow-grid">
         {stages.map((stage, index) => (
           <li key={stage.key} className="flow-stage" data-status={stage.status}>
@@ -128,6 +130,26 @@ export default function DashboardPage() {
   const loading = activity !== null;
   const casePath = caseState ? `/${caseState.case_id}` : "";
   const summary = caseState?.financial_summary;
+  const householdCalculation: CostCalculation | null = summary
+    ? {
+        status:
+          summary.household.patient_responsibility_paise !== null &&
+          summary.household.primary_payment_paise !== null &&
+          summary.household.secondary_payment_paise !== null
+            ? "estimated"
+            : "cannot_determine",
+        billed_paise: summary.household.billed_paise,
+        primary: {
+          insurer: "Primary plans",
+          payment_paise: summary.household.primary_payment_paise,
+        },
+        secondary: {
+          insurer: "Secondary plans",
+          payment_paise: summary.household.secondary_payment_paise,
+        },
+        patient_responsibility_paise: summary.household.patient_responsibility_paise,
+      }
+    : null;
   const assumptionRows = buildAssumptionScenarioRows(caseState?.assumption_scenarios);
 
   async function perform(message: string, action: () => Promise<void>) {
@@ -338,6 +360,13 @@ export default function DashboardPage() {
                     </div>
                   ))}
                 </dl>
+                {householdCalculation && (
+                  <SankeyCostFlow
+                    title="Household combined cost flow"
+                    calculation={householdCalculation}
+                    workflowStatus={caseState.status}
+                  />
+                )}
                 {assumptionRows.length > 0 && (
                   <div className="assumption-block">
                     <label className="check-control assumption-toggle">
