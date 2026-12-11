@@ -118,9 +118,9 @@ Transcript-only mode works without Windows voices or any speech account. For Win
 
 | Estimate | Billed | Primary | Secondary | Estimated patient OOP |
 |---|---:|---|---|---:|
-| Aarav | ₹4,50,000 | Insurer2 · ₹3,52,000 | Insurer1 · ₹68,600 | ₹29,400 |
-| Priya | ₹30,000 | Insurer1 · undetermined | Insurer2 · undetermined | Undetermined |
-| Household | ₹4,80,000 | Undetermined | Undetermined | Undetermined |
+| Aarav | ₹4,50,000 | Insurer2 · ₹3,52,000 | Insurer1 · ₹98,000 | ₹0 |
+| Priya | ₹30,000 | Insurer1 · ₹21,000 | Insurer2 · ₹9,000 | ₹0 |
+| Household | ₹4,80,000 | ₹3,73,000 | ₹1,07,000 | ₹0 |
 
 The dashboard provides a consolidated case report and two insurer-specific preauthorization drafts. The mock authorization path can return pending. The drafts and estimates use the bundled fictional policies.
 

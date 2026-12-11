@@ -97,7 +97,7 @@ def test_uploaded_documents_pause_then_resume_to_source_derived_results():
 
     assert state.status == "awaiting_human"
     assert {cp.type for cp in state.human_checkpoints} >= {
-        "EXTRACTION_VERIFY", "DIAGNOSIS_MISSING", "POLICY_DATA_MISSING"
+        "EXTRACTION_VERIFY", "DIAGNOSIS_MISSING"
     }
     assert state.claims[0]["billed_paise"] == 45000000
     assert state.claims[0]["source_documents"] == ["surgeon_estimate.jpg", "aarav_mri_report.pdf"]
@@ -110,9 +110,12 @@ def test_uploaded_documents_pause_then_resume_to_source_derived_results():
     assert final.status == "completed"
     assert set(final.claims[0]["cpts"]) == {"29888", "29881"}
     assert final.calculations[0]["billed_paise"] == 45000000
-    assert final.calculations[0]["patient_responsibility_paise"] == 2940000
-    assert final.calculations[1]["status"] == "cannot_determine"
-    assert set(final.calculations[1]["missing_fields"]) == {"icd10", "pt_treatment_coverage"}
+    assert final.calculations[0]["secondary"]["payment_paise"] == 9800000
+    assert final.calculations[0]["patient_responsibility_paise"] == 0
+    assert final.calculations[1]["status"] == "estimated"
+    assert final.calculations[1]["primary"]["payment_paise"] == 2100000
+    assert final.calculations[1]["secondary"]["payment_paise"] == 900000
+    assert final.calculations[1]["patient_responsibility_paise"] == 0
     assert any(event.event_type == "decision" and "uploaded structured" in event.details for event in final.audit)
     assert any(event.event_type == "human_action" for event in final.audit)
     assert final.documents[0]["findings"][0]["source_filename"] == "aarav_mri_report.pdf"
@@ -148,7 +151,8 @@ def test_real_ocr_amount_conflicts_block_claim_calculation_until_confirmed():
     claims = {claim["claim_id"]: claim for claim in final.claims}
     assert claims["CLM-AARAV-ACL"]["billed_paise"] == 45000000
     assert claims["CLM-PRIYA-PT"]["billed_paise"] == 3000000
-    assert final.calculations[1]["status"] == "cannot_determine"
+    assert final.calculations[1]["status"] == "estimated"
+    assert final.calculations[1]["patient_responsibility_paise"] == 0
 
 
 def test_estimate_mismatch_pauses_and_resolved_total_is_audited():
@@ -190,17 +194,28 @@ def test_low_confidence_document_requires_review_then_resumes_with_provenance():
     assert any(cp.status == "resolved" and cp.type == "EXTRACTION_VERIFY" for cp in final.human_checkpoints)
 
 
-def test_missing_pt_coverage_is_acknowledged_but_never_calculated_as_zero():
+def test_missing_pt_coverage_in_policy_fails_closed_as_cannot_determine():
+    from unittest.mock import patch
+    from backend.api import mock_insurers
+
+    load = mock_insurers._load_insurer_policy
+
+    def omit_pt_coverage(insurer):
+        policy = load(insurer)
+        policy["treatment_coverage"]["97110"] = {"covered": None, "preauth_required": None}
+        return policy
+
     state = run_case_workflow(_new_state(_complete_documents()))
-    coverage = next(cp for cp in state.human_checkpoints if cp.evidence[0].get("key") == "missing_coverage")
-    assert coverage.type == "POLICY_DATA_MISSING"
+    diagnosis_cp = next(cp for cp in state.human_checkpoints if cp.evidence[0].get("key") == "missing_diagnosis")
+    assert diagnosis_cp.type == "DIAGNOSIS_MISSING"
     _resolve_all(state)
     state.status = "running"
-    final = run_case_workflow(state)
+    with patch.object(mock_insurers, "_load_insurer_policy", side_effect=omit_pt_coverage):
+        final = run_case_workflow(state)
 
     result = final.calculations[1]
     assert result["status"] == "cannot_determine"
-    assert "pt_treatment_coverage" in result["missing_fields"]
+    assert any("97110" in field for field in result["missing_fields"])
     assert result.get("patient_responsibility_paise") is None
 
 

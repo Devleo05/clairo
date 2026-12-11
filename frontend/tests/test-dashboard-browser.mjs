@@ -155,18 +155,19 @@ try {
   const household = page.getByRole("region", { name: "Household financial breakdown" });
   await household.waitFor();
   assert.match(await household.innerText(), /₹4,80,000/);
-  assert.match(await household.innerText(), /Patient responsibility\s+Cannot be determined/);
+  assert.match(await household.innerText(), /Patient responsibility\s+₹0/);
   const surgery = page.getByRole("region", { name: "Aarav Sen cost flow" });
   const tableToggle = surgery.getByText("View values as a table");
   await tableToggle.focus();
   await page.keyboard.press("Enter");
   assert.match(await surgery.getByRole("table").innerText(), /₹4,50,000/);
-  assert.match(await surgery.getByRole("table").innerText(), /₹29,400/);
+  assert.match(await surgery.getByRole("table").innerText(), /₹0/);
   assert.match(await surgery.getByRole("table").innerText(), /₹3,52,000/);
-  assert.match(await surgery.getByRole("table").innerText(), /₹68,600/);
+  assert.match(await surgery.getByRole("table").innerText(), /₹98,000/);
   const pt = await page.getByRole("region", { name: "Priya Sen cost flow" }).innerText();
   assert.match(pt, /₹30,000/);
-  assert.match(pt, /Cannot be determined/);
+  assert.match(pt, /₹21,000/);
+  assert.match(pt, /₹9,000/);
   assert.match(await page.locator("main").innerText(), /Insurer2 eligibility CPT 29888 attempt 1: HTTP 200/);
 
   await checkViewport();
@@ -193,7 +194,7 @@ try {
     ]);
     const briefing = await response.json();
     assert.equal(briefing.audio_available, true);
-    assert.match(briefing.transcript, /₹3,52,000.*₹68,600.*₹29,400.*₹30,000.*₹4,80,000/);
+    assert.match(briefing.transcript, /₹3,52,000.*₹98,000.*₹0.*₹30,000.*₹4,80,000/);
     assert.match(briefing.transcript, /Insurer2: pending/);
     const speech = Buffer.from(briefing.audio_data, "base64");
     assert.equal(speech.subarray(8, 12).toString(), "WAVE");

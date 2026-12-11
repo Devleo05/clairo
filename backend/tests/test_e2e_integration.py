@@ -24,8 +24,10 @@ def test_e2e_low_confidence_retry_then_hitl_resume():
     s3.status = "running"
     final = run_case_workflow(s3, simulate_low_confidence=False)
     assert final.status == "completed"
-    assert final.calculations[0]["patient_responsibility_paise"] == 2940000
-    assert final.calculations[1]["status"] == "cannot_determine"
+    assert final.calculations[0]["secondary"]["payment_paise"] == 9800000
+    assert final.calculations[0]["patient_responsibility_paise"] == 0
+    assert final.calculations[1]["status"] == "estimated"
+    assert final.calculations[1]["patient_responsibility_paise"] == 0
 
     letter = build_preauth_letter_text(
         insurer=final.preauth[0]["insurer"],
@@ -37,4 +39,4 @@ def test_e2e_low_confidence_retry_then_hitl_resume():
     assert "DRAFT" in letter and "MISSING" in letter
 
     transcript = build_audio_briefing_transcript(final.calculations[0], final.calculations[1])
-    assert "₹29,400" in transcript and "cannot be determined" in transcript
+    assert "₹98,000" in transcript and "₹21,000" in transcript and "₹9,000" in transcript and "₹0" in transcript

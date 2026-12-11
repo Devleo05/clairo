@@ -111,7 +111,7 @@ try {
   assert.equal(second.audio_fallback, false);
   assert.equal(second.audio_voice_id, heera.audio_voice_id);
   assert.notEqual(second.audio_data, first.audio_data);
-  assert.match(second.transcript, /₹29,400/);
+  assert.match(second.transcript, /₹98,000/);
   assert.doesNotMatch(await page.locator(".audio-panel").innerText(), /Microsoft Mark|Microsoft Heera/);
   await playAndDownload();
 

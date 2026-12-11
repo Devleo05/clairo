@@ -11,8 +11,8 @@
     {"insurer": "Synthetic2", "policy_id": "SYN-B", "deductible_paise": 1500, "insurer_pct_bp": 5000, "limit_paise": 100000}
   ],
   "claims": [
-    {"id": "SYN-001", "member": "Synthetic Member A", "date": "2026-04-01", "billed_paise": 10000, "expected_payments_and_oop_paise": [5600, 1450, 2950]},
-    {"id": "SYN-002", "member": "Synthetic Member B", "date": "2027-03-31", "billed_paise": 10000, "expected_payments_and_oop_paise": [8000, 1000, 1000]},
-    {"id": "SYN-003", "member": "Synthetic Member B", "date": "2027-04-01", "billed_paise": 10000, "expected_payments_and_oop_paise": [5600, 1450, 2950]}
+    {"id": "SYN-001", "member": "Synthetic Member A", "date": "2026-04-01", "billed_paise": 10000, "expected_payments_and_oop_paise": [5600, 4250, 150]},
+    {"id": "SYN-002", "member": "Synthetic Member B", "date": "2027-03-31", "billed_paise": 10000, "expected_payments_and_oop_paise": [8000, 2000, 0]},
+    {"id": "SYN-003", "member": "Synthetic Member B", "date": "2027-04-01", "billed_paise": 10000, "expected_payments_and_oop_paise": [5600, 4250, 150]}
   ]
 }
