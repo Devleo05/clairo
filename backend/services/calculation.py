@@ -54,7 +54,7 @@ def _secondary_method(policy: dict) -> str | None:
     method = contribution.get("method")
     if method == "no_secondary_benefit":
         return method
-    if method == "standard_on_remaining_balance" and (
+    if method in {"standard_lesser_of", "standard_on_remaining_balance"} and (
         all(contribution.get(term) is True for term in (
             "applies_own_deductible", "applies_own_coinsurance", "applies_own_copay"
         ))
@@ -151,7 +151,17 @@ def calculate_line_claim(
         line.line_id: min(secondary_allowed[line.line_id], line.billed_paise - primary_paid[line.line_id])
         for line in lines
     }
-    secondary = {**_pay(sum(secondary_eligible.values()), secondary_policy), "method": method}
+    secondary_as_primary = _pay(sum(secondary_allowed.values()), secondary_policy)
+    remaining_after_primary = sum(secondary_eligible.values())
+    secondary_payment = min(secondary_as_primary["payment_paise"], remaining_after_primary)
+    secondary = {
+        **secondary_as_primary,
+        "eligible_paise": remaining_after_primary,
+        "own_benefit_paise": secondary_as_primary["payment_paise"],
+        "payment_paise": secondary_payment,
+        "limit_remaining_after_paise": secondary_policy["remaining_limit_paise"] - secondary_payment,
+        "method": method,
+    }
     secondary_paid = _allocate(secondary["payment_paise"], secondary_eligible)
     line_results = []
     for line in sorted(lines, key=lambda item: item.line_id):

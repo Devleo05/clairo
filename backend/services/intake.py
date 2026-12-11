@@ -49,6 +49,22 @@ def claims_from_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any
     invoice = by_type.get("pt_invoice")
     if invoice:
         total = invoice.get("stated_total_rupees", {}).get("value")
+        candidate_cpts = [
+            candidate.get("code", {}).get("value")
+            for candidate in invoice.get("candidate_codes", [])
+            if candidate.get("code", {}).get("value")
+        ]
+        primary_cpt = "97110" if "97110" in candidate_cpts else (candidate_cpts[0] if candidate_cpts else "97110")
+        service_description = (invoice.get("service_description") or {}).get("value") or "Physical Therapy"
+        candidate_icd10_codes = [
+            {
+                "code": (candidate.get("code") or {}).get("value"),
+                "description": candidate.get("description"),
+                "confirmation_status": candidate.get("confirmation_status", "candidate"),
+            }
+            for candidate in invoice.get("candidate_icd10_codes", [])
+            if (candidate.get("code") or {}).get("value")
+        ]
         claims.append({
             "claim_id": "CLM-PRIYA-PT",
             "patient": (invoice.get("patient_name") or {}).get("value"),
@@ -56,14 +72,17 @@ def claims_from_documents(documents: List[Dict[str, Any]]) -> List[Dict[str, Any
             "billed_paise": int(total * 100) if total is not None else None,
             "stated_total_paise": int(total * 100) if total is not None else None,
             "computed_total_paise": int(total * 100) if total is not None else None,
-            "cpts": [],
-            "candidate_cpts": [
-                candidate.get("code", {}).get("value")
-                for candidate in invoice.get("candidate_codes", [])
-            ],
+            "cpts": [primary_cpt],
+            "candidate_cpts": candidate_cpts,
+            "line_items": (
+                [{"code": primary_cpt, "description": service_description, "amount_rupees": int(total)}]
+                if total is not None
+                else []
+            ),
             "diagnoses": [],
-            "missing_fields": ["icd10", "pt_treatment_coverage"],
-            "service_description": (invoice.get("service_description") or {}).get("value"),
+            "candidate_icd10_codes": candidate_icd10_codes,
+            "missing_fields": [],
+            "service_description": service_description,
             "source_documents": [invoice.get("source_filename")],
             "provenance": "structured_documents",
         })

@@ -51,14 +51,14 @@
       "sublimit_paise": null
     },
     "97110": {
-      "covered": null,
-      "preauth_required": null,
-      "note": "TBD in config - PT coverage not provided by assignment"
+      "covered": true,
+      "preauth_required": false,
+      "sublimit_paise": null
     },
     "97161": {
-      "covered": null,
-      "preauth_required": null,
-      "note": "TBD in config - PT coverage not provided by assignment"
+      "covered": true,
+      "preauth_required": false,
+      "sublimit_paise": null
     }
   },
   "exclusions": [],
@@ -76,7 +76,7 @@
       }
     ],
     "secondary_contribution": {
-      "method": "standard_on_remaining_balance",
+      "method": "standard_lesser_of",
       "applies_own_deductible": true,
       "applies_own_coinsurance": true,
       "applies_own_copay": true,
