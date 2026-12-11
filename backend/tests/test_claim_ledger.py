@@ -45,7 +45,7 @@ def _scenario():
                         "result": "this_plan_is_primary", "rule_id": "SYN-ORDER",
                     }] if index == 0 else [],
                     "secondary_contribution": {
-                        "method": "standard_on_remaining_balance",
+                        "method": "standard_lesser_of",
                         "applies_own_deductible": True, "applies_own_coinsurance": True, "applies_own_copay": True,
                         "cap": "min(own_benefit, remaining_eligible_after_primary)",
                     },
@@ -85,9 +85,9 @@ def test_rollover_is_shared_across_members_and_resets_on_configured_boundary():
     assert receipts[1]["primary"]["deductible_applied_paise"] == 0
     assert receipts[1]["secondary"]["deductible_applied_paise"] == 0
     assert receipts[1]["primary"]["limit_remaining_after_paise"] == 86_400
-    assert receipts[1]["secondary"]["limit_remaining_after_paise"] == 97_550
+    assert receipts[1]["secondary"]["limit_remaining_after_paise"] == 93_750
     assert receipts[2]["primary"]["limit_remaining_after_paise"] == 94_400
-    assert receipts[2]["secondary"]["limit_remaining_after_paise"] == 98_550
+    assert receipts[2]["secondary"]["limit_remaining_after_paise"] == 95_750
     assert ledger.post(claims[0]) == receipts[0]
 
 
@@ -204,13 +204,13 @@ def test_balances_follow_policy_when_payer_roles_swap():
             "condition": {"patient_role_in_plan": "policyholder"}, "result": "this_plan_is_primary",
         }]
     ledger = ClaimLedger(policies)
-    assert _payments(ledger.post(claims[0])) == [5600, 1450, 2950]
+    assert _payments(ledger.post(claims[0])) == [5600, 4250, 150]
     second = ledger.post(claims[1])
     assert second["primary"]["insurer"] == "Synthetic2"
     assert second["secondary"]["insurer"] == "Synthetic1"
-    assert _payments(second) == [5000, 4000, 1000]
-    assert second["primary"]["limit_remaining_after_paise"] == 93_550
-    assert second["secondary"]["limit_remaining_after_paise"] == 90_400
+    assert _payments(second) == [5000, 5000, 0]
+    assert second["primary"]["limit_remaining_after_paise"] == 90_750
+    assert second["secondary"]["limit_remaining_after_paise"] == 89_400
 
 
 def test_pt_assumption_scenarios_reconcile_both_rollover_models_without_mutating_policies():
@@ -252,16 +252,16 @@ def test_pt_assumption_scenarios_reconcile_both_rollover_models_without_mutating
     assert len(result["assumptions"]) >= 2
 
     per_member = result["scenarios"]["per_member"]
-    assert _payments(per_member["priya_pt"]) == [2_100_000, 0, 900_000]
+    assert _payments(per_member["priya_pt"]) == [2_100_000, 900_000, 0]
     assert per_member["household"]["billed_paise"] == 48_000_000
-    assert per_member["household"]["patient_responsibility_paise"] == 3_840_000
+    assert per_member["household"]["patient_responsibility_paise"] == 0
     assert per_member["household"]["invariants_passed"] is True
 
     family_shared = result["scenarios"]["family_shared"]
-    assert _payments(family_shared["priya_pt"]) == [2_100_000, 720_000, 180_000]
+    assert _payments(family_shared["priya_pt"]) == [2_100_000, 900_000, 0]
     assert family_shared["priya_pt"]["secondary"]["deductible_applied_paise"] == 0
     assert family_shared["household"]["billed_paise"] == 48_000_000
-    assert family_shared["household"]["patient_responsibility_paise"] == 3_120_000
+    assert family_shared["household"]["patient_responsibility_paise"] == 0
     assert family_shared["household"]["invariants_passed"] is True
 
     # Shared fictional policy configurations must never be mutated.

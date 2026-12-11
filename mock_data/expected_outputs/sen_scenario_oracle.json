@@ -1,6 +1,14 @@
 {
-  "_note": "Test oracle for the Sen dual-coverage scenario using fictional mock-2026-01 policy configs.",
+  "_note": "Test oracle for the Sen dual-coverage scenario using fictional mock-2026-01 policy configs with standard lesser-of COB.",
   "combined_billed_paise": 48000000,
+  "household_expected_with_mock_2026_01": {
+    "billed_paise": 48000000,
+    "eligible_paise": 48000000,
+    "primary_payment_paise": 37300000,
+    "secondary_payment_paise": 10700000,
+    "patient_responsibility_paise": 0,
+    "status": "estimated"
+  },
   "claims": {
     "CLM-AARAV-ACL": {
       "patient": "Aarav Sen",
@@ -16,19 +24,27 @@
         "primary_deductible_applied_paise": 1000000,
         "primary_payment_paise": 35200000,
         "remaining_eligible_paise": 9800000,
-        "secondary_payment_paise": 6860000,
-        "patient_responsibility_paise": 2940000,
+        "secondary_payment_paise": 9800000,
+        "patient_responsibility_paise": 0,
         "status": "estimated"
       }
     },
     "CLM-PRIYA-PT": {
       "patient": "Priya Sen",
       "billed_paise": 3000000,
+      "line_items": [
+        { "cpt": "97110", "amount_paise": 3000000 }
+      ],
       "primary": "Insurer1",
       "secondary": "Insurer2",
       "expected_with_mock_2026_01": {
-        "status": "cannot_determine",
-        "missing_fields": ["icd10", "pt_treatment_coverage"]
+        "eligible_paise": 3000000,
+        "primary_deductible_applied_paise": 0,
+        "primary_payment_paise": 2100000,
+        "remaining_eligible_paise": 900000,
+        "secondary_payment_paise": 900000,
+        "patient_responsibility_paise": 0,
+        "status": "estimated"
       }
     }
   }

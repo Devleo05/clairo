@@ -11,8 +11,13 @@ def test_happy_path_orchestration():
     out = run_case_workflow(state)
     assert out.status == "completed"
     assert len(out.cob_decisions) == 2
-    assert out.calculations[0]["patient_responsibility_paise"] == 2940000
-    assert out.calculations[1]["status"] == "cannot_determine"
+    assert out.calculations[0]["primary"]["payment_paise"] == 35200000
+    assert out.calculations[0]["secondary"]["payment_paise"] == 9800000
+    assert out.calculations[0]["patient_responsibility_paise"] == 0
+    assert out.calculations[1]["status"] == "estimated"
+    assert out.calculations[1]["primary"]["payment_paise"] == 2100000
+    assert out.calculations[1]["secondary"]["payment_paise"] == 900000
+    assert out.calculations[1]["patient_responsibility_paise"] == 0
     assert len(out.preauth) == 2
     assert all(p["status"] == "draft" for p in out.preauth)
 

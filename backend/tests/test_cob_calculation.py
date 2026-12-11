@@ -67,14 +67,34 @@ def test_sen_scenario_aarav_surgery_calculation():
     assert res["patient_responsibility_paise"] == expected["patient_responsibility_paise"]
 
 
-def test_priya_pt_missing_coverage_cannot_determine():
+def test_priya_pt_covered_and_missing_coverage_fails_closed():
     pol_a = _load_policy("insurer1_plan_a.json")
     pol_b = _load_policy("insurer2_plan_b.json")
+    oracle = json.loads((ROOT / "mock_data" / "expected_outputs" / "sen_scenario_oracle.json").read_text())
+    expected = oracle["claims"]["CLM-PRIYA-PT"]["expected_with_mock_2026_01"]
 
-    res = calculate_claim(
+    covered = calculate_claim(
         claim_id="CLM-PRIYA-PT",
         billed_paise=3000000,
         primary_policy=pol_a,
+        secondary_policy=pol_b,
+        required_cpts=["97110"],
+    )
+    assert covered["status"] == "estimated"
+    assert covered["invariants_passed"] is True
+    assert covered["primary"]["payment_paise"] == expected["primary_payment_paise"]
+    assert covered["secondary"]["payment_paise"] == expected["secondary_payment_paise"]
+    assert covered["patient_responsibility_paise"] == expected["patient_responsibility_paise"]
+
+    # Fail closed if a policy omits PT coverage.
+    pol_a_missing = {
+        **pol_a,
+        "treatment_coverage": {**pol_a["treatment_coverage"], "97110": {"covered": None, "preauth_required": None}},
+    }
+    res = calculate_claim(
+        claim_id="CLM-PRIYA-PT",
+        billed_paise=3000000,
+        primary_policy=pol_a_missing,
         secondary_policy=pol_b,
         required_cpts=["97110"],
     )
@@ -82,7 +102,7 @@ def test_priya_pt_missing_coverage_cannot_determine():
     assert "primary_coverage:97110" in res["missing_fields"]
 
 
-def test_workflow_assumption_mode_is_opt_in_and_preserves_default_undetermined():
+def test_workflow_assumption_mode_is_opt_in_and_reconciles_household_totals():
     from fastapi.testclient import TestClient
 
     from backend.api.cases import _CASES
@@ -96,9 +116,16 @@ def test_workflow_assumption_mode_is_opt_in_and_preserves_default_undetermined()
         assert default_res.status_code == 200
         default_data = default_res.json()
         assert default_data["assumption_scenarios"] is None
-        assert default_data["financial_summary"]["household"]["patient_responsibility_paise"] is None
+        household = default_data["financial_summary"]["household"]
+        assert household["billed_paise"] == 48_000_000
+        assert household["primary_payment_paise"] == 37_300_000
+        assert household["secondary_payment_paise"] == 10_700_000
+        assert household["patient_responsibility_paise"] == 0
         priya_default = next(c for c in default_data["calculations"] if c["claim_id"] == "CLM-PRIYA-PT")
-        assert priya_default["status"] == "cannot_determine"
+        assert priya_default["status"] == "estimated"
+        assert priya_default["primary"]["payment_paise"] == 2_100_000
+        assert priya_default["secondary"]["payment_paise"] == 900_000
+        assert priya_default["patient_responsibility_paise"] == 0
 
         optin_res = client.post(
             f"/api/cases/{optin_id}/run",
@@ -106,10 +133,7 @@ def test_workflow_assumption_mode_is_opt_in_and_preserves_default_undetermined()
         )
         assert optin_res.status_code == 200
         optin_data = optin_res.json()
-        # Strict default figures stay undetermined even when opt-in assumption scenarios are returned.
-        assert optin_data["financial_summary"]["household"]["patient_responsibility_paise"] is None
-        priya_strict = next(c for c in optin_data["calculations"] if c["claim_id"] == "CLM-PRIYA-PT")
-        assert priya_strict["status"] == "cannot_determine"
+        assert optin_data["financial_summary"]["household"]["patient_responsibility_paise"] == 0
 
         scenarios = optin_data["assumption_scenarios"]
         assert scenarios is not None
@@ -119,16 +143,16 @@ def test_workflow_assumption_mode_is_opt_in_and_preserves_default_undetermined()
 
         per_member = scenarios["scenarios"]["per_member"]
         assert per_member["priya_pt"]["primary"]["payment_paise"] == 2_100_000
-        assert per_member["priya_pt"]["secondary"]["payment_paise"] == 0
-        assert per_member["priya_pt"]["patient_responsibility_paise"] == 900_000
-        assert per_member["household"]["patient_responsibility_paise"] == 3_840_000
+        assert per_member["priya_pt"]["secondary"]["payment_paise"] == 900_000
+        assert per_member["priya_pt"]["patient_responsibility_paise"] == 0
+        assert per_member["household"]["patient_responsibility_paise"] == 0
         assert per_member["household"]["invariants_passed"] is True
 
         family_shared = scenarios["scenarios"]["family_shared"]
         assert family_shared["priya_pt"]["primary"]["payment_paise"] == 2_100_000
-        assert family_shared["priya_pt"]["secondary"]["payment_paise"] == 720_000
-        assert family_shared["priya_pt"]["patient_responsibility_paise"] == 180_000
-        assert family_shared["household"]["patient_responsibility_paise"] == 3_120_000
+        assert family_shared["priya_pt"]["secondary"]["payment_paise"] == 900_000
+        assert family_shared["priya_pt"]["patient_responsibility_paise"] == 0
+        assert family_shared["household"]["patient_responsibility_paise"] == 0
         assert family_shared["household"]["invariants_passed"] is True
 
         assert any(

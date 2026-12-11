@@ -19,9 +19,15 @@ def test_report_and_household_totals_share_released_backend_figures():
         state = client.post(f"{path}/run").json()
         summary = state["financial_summary"]
         assert summary["household"]["billed_paise"] == 48_000_000
-        assert summary["household"]["patient_responsibility_paise"] is None
-        assert summary["household"]["eligible_paise"] is None
-        assert summary["claims"][0]["patient_responsibility_paise"] == 2_940_000
+        assert summary["household"]["eligible_paise"] == 48_000_000
+        assert summary["household"]["primary_payment_paise"] == 37_300_000
+        assert summary["household"]["secondary_payment_paise"] == 10_700_000
+        assert summary["household"]["patient_responsibility_paise"] == 0
+        assert summary["claims"][0]["secondary_payment_paise"] == 9_800_000
+        assert summary["claims"][0]["patient_responsibility_paise"] == 0
+        assert summary["claims"][1]["primary_payment_paise"] == 2_100_000
+        assert summary["claims"][1]["secondary_payment_paise"] == 900_000
+        assert summary["claims"][1]["patient_responsibility_paise"] == 0
         assert client.get(path).json()["financial_summary"] == summary
 
         response = client.get(f"{path}/report/pdf")
@@ -30,7 +36,7 @@ def test_report_and_household_totals_share_released_backend_figures():
         with fitz.open(stream=response.content, filetype="pdf") as pdf:
             text = "\n".join(page.get_text() for page in pdf)
         for expected in (
-            "INR 4,80,000", "INR 29,400", "Cannot be determined",
+            "INR 4,80,000", "INR 3,73,000", "INR 1,07,000", "INR 98,000", "INR 0",
             "Insurer1", "Insurer2", "Validation and audit trail", "eligibility CPT 29888",
         ):
             assert expected in text

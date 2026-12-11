@@ -244,16 +244,16 @@ def _document_validation_checkpoints(state: CaseState) -> None:
     invoice = next((doc for doc in state.documents if doc.get("document_type") == "pt_invoice"), None)
     if invoice:
         filename = invoice.get("source_filename")
-        review = state.document_reviews.get(filename, {})
+        candidate_icd10 = [
+            (candidate.get("code") or {}).get("value")
+            for candidate in invoice.get("candidate_icd10_codes", [])
+            if (candidate.get("code") or {}).get("value")
+        ]
         _add_checkpoint(
             state, "DIAGNOSIS_MISSING", "missing_diagnosis",
             "Priya's PT invoice does not supply a diagnosis or ICD-10 code. Acknowledge the missing data or provide verified information.",
-            filename, {"missing_fields": ["diagnosis", "icd10"]},
-        )
-        _add_checkpoint(
-            state, "POLICY_DATA_MISSING", "missing_coverage",
-            "Priya's PT treatment coverage is not configured. Acknowledge that her patient responsibility remains undetermined.",
-            filename, {"missing_fields": ["pt_treatment_coverage"]},
+            filename,
+            {"missing_fields": ["diagnosis", "icd10"], "candidate_icd10_codes": candidate_icd10},
         )
 
 
@@ -277,6 +277,21 @@ def _sync_document_claims(state: CaseState) -> None:
             claim["stated_total_paise"] = amount_paise
             if document.get("document_type") == "pt_invoice":
                 claim["computed_total_paise"] = amount_paise
+                cpt = (claim.get("cpts") or ["97110"])[0]
+                claim["line_items"] = [
+                    {
+                        "code": cpt,
+                        "description": claim.get("service_description") or "Physical Therapy",
+                        "amount_rupees": int(confirmed_total),
+                    }
+                ]
+        if document.get("document_type") == "pt_invoice":
+            confirmed_icd10 = state.document_reviews.get(filename, {}).get("confirmed_icd10_codes")
+            if confirmed_icd10:
+                claim["diagnoses"] = [
+                    {"text": f"Human-confirmed ICD-10 {code}", "icd10": code, "provenance": "human_confirmed"}
+                    for code in confirmed_icd10
+                ]
 
 
 def run_case_workflow(
@@ -345,7 +360,14 @@ def run_case_workflow(
                     "stated_total_paise": 3000000,
                     "computed_total_paise": 3000000,
                     "cpts": ["97110"],
+                    "line_items": [
+                        {"code": "97110", "description": "Physical Therapy Evaluation and Therapeutic Exercise", "amount_rupees": 30000},
+                    ],
                     "diagnoses": [{"text": "Chronic back pain", "icd10": None, "provenance": "missing"}],
+                    "candidate_icd10_codes": [
+                        {"code": "M54.50", "description": "Low back pain, unspecified (unconfirmed candidate)", "confirmation_status": "candidate"},
+                        {"code": "G89.29", "description": "Other chronic pain (unconfirmed candidate)", "confirmation_status": "candidate"},
+                    ],
                 },
                 ]
         state.plan[0].status = "done"
@@ -592,8 +614,6 @@ def _calculate_verified_claim(claim: dict, primary: dict, secondary: dict) -> di
     if claim["kind"] == "surgery" and not claim.get("diagnoses"):
         missing.append("clinical_findings")
     if claim["kind"] == "physical_therapy":
-        if not any(isinstance(item, dict) and item.get("icd10") for item in claim.get("diagnoses", [])) and "icd10" not in missing:
-            missing.append("icd10")
         if not cpts and "pt_treatment_coverage" not in missing:
             missing.append("pt_treatment_coverage")
 

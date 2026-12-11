@@ -29,9 +29,9 @@ try {
   await page.goto(origin);
   await page.getByRole("button", { name: "Run Sen scenario" }).click();
   const briefing = await generateBriefing();
-  assert.match(briefing.transcript, /₹3,52,000.*₹68,600.*₹29,400/);
-  assert.match(briefing.transcript, /Priya's out-of-pocket cost cannot be determined/);
-  assert.match(briefing.transcript, /Household out-of-pocket cost cannot be determined/);
+  assert.match(briefing.transcript, /₹3,52,000.*₹98,000.*₹0/);
+  assert.match(briefing.transcript, /₹21,000.*₹9,000.*₹0/);
+  assert.match(briefing.transcript, /Household out-of-pocket cost is ₹0/);
   const transcript = page.locator(".transcript p");
   assert.equal(await transcript.isVisible(), false);
   await page.getByText("Transcript", { exact: true }).click();

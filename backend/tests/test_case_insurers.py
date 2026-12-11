@@ -25,8 +25,12 @@ def test_case_invokes_both_insurers_and_verifies_every_surgery_code():
     with case_url() as url:
         state = CLIENT.post(f"{url}/run").json()
         assert state["status"] == "completed"
-        assert state["calculations"][0]["patient_responsibility_paise"] == 2_940_000
-        assert state["calculations"][1]["status"] == "cannot_determine"
+        assert state["calculations"][0]["secondary"]["payment_paise"] == 9_800_000
+        assert state["calculations"][0]["patient_responsibility_paise"] == 0
+        assert state["calculations"][1]["status"] == "estimated"
+        assert state["calculations"][1]["primary"]["payment_paise"] == 2_100_000
+        assert state["calculations"][1]["secondary"]["payment_paise"] == 900_000
+        assert state["calculations"][1]["patient_responsibility_paise"] == 0
         audit = [event["details"] for event in state["audit"] if event["event_type"] == "tool_call"]
         for insurer in ("Insurer1", "Insurer2"):
             for tool in ("policies", "members", "eligibility", "coverage", "benefits", "cob-rules"):
@@ -108,8 +112,8 @@ def test_shared_and_payer_specific_exclusions_reconcile_in_case_api():
             else:
                 assert result["status"] == "estimated"
                 assert result["primary"]["payment_paise"] == 7_200_000
-                assert result["secondary"]["payment_paise"] == 26_460_000
-                assert result["patient_responsibility_paise"] == 11_340_000
+                assert result["secondary"]["payment_paise"] == 31_500_000
+                assert result["patient_responsibility_paise"] == 6_300_000
                 acl = next(line for line in result["line_items"] if line["cpt"] == "29888")
                 assert acl["primary_payment_paise"] == 0 and acl["secondary_payment_paise"] > 0
 

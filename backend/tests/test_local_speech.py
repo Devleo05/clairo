@@ -96,11 +96,10 @@ def test_released_briefing_narrates_current_policy_order_status_and_unknown_tota
         for phrase in (
             "Insurer2 is Aarav's primary insurer", "Insurer1 is Aarav's secondary insurer",
             "Insurer1 is Priya's primary insurer", "Insurer2 is Priya's secondary insurer",
-            "₹3,52,000", "₹68,600", "₹29,400",
-            "Priya's out-of-pocket cost cannot be determined", "Household out-of-pocket cost cannot be determined",
+            "₹3,52,000", "₹98,000", "₹21,000", "₹9,000", "₹0",
+            "Household billed expenses total ₹4,80,000", "Household out-of-pocket cost is ₹0",
             "Insurer2: clarification required", "address its requested changes",
             "do not guarantee payment", "looks at the bill first", "reviews what is left",
-            "a written diagnosis from the clinic",
         ):
             assert phrase in transcript
     finally:

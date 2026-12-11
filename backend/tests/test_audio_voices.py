@@ -56,7 +56,8 @@ def test_explicit_unavailable_briefing_voice_never_substitutes_another():
         offline.assert_not_called()
         assert briefing["audio_available"] is False
         assert "selected voice is unavailable" in briefing["audio_reason"]
-        assert "₹29,400" in briefing["transcript"]
+        assert "₹98,000" in briefing["transcript"]
+        assert "₹0" in briefing["transcript"]
     finally:
         del _CASES[id]
 
@@ -80,7 +81,8 @@ def test_installed_indian_voices_synthesize_distinct_previews_and_briefings():
                 assert preview["audio_voice_id"] == full["audio_voice_id"] == voice["id"]
                 assert full["audio_voice"] == voice["name"] and not full["audio_fallback"]
                 assert preview["audio_data"] != full["audio_data"]
-                assert "₹29,400" in full["transcript"]
+                assert "₹98,000" in full["transcript"]
+                assert "₹0" in full["transcript"]
                 clips.append((preview["audio_data"], full["audio_data"]))
         assert clips[0][0] != clips[1][0] and clips[0][1] != clips[1][1]
     finally:

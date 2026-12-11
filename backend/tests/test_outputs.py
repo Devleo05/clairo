@@ -34,10 +34,11 @@ def test_preauth_letter_and_audio_transcript():
     assert "₹4,50,000" in letter
 
     transcript = build_audio_briefing_transcript(state.calculations[0], state.calculations[1])
-    assert "₹29,400" in transcript
-    assert "cannot be determined" in transcript
     assert "₹3,52,000" in transcript
-    assert "₹68,600" in transcript
+    assert "₹98,000" in transcript
+    assert "₹21,000" in transcript
+    assert "₹9,000" in transcript
+    assert "₹0" in transcript
 
 
 def test_audio_briefing_without_provider_returns_transcript_only_metadata():
@@ -45,7 +46,8 @@ def test_audio_briefing_without_provider_returns_transcript_only_metadata():
     result = build_audio_briefing_response(state.calculations[0], state.calculations[1])
 
     assert result["transcript_available"] is True
-    assert "₹29,400" in result["transcript"]
+    assert "₹98,000" in result["transcript"]
+    assert "₹0" in result["transcript"]
     assert result["audio_available"] is False
     assert result["audio_mime_type"] is None
     assert result["audio_data"] is None
@@ -64,7 +66,8 @@ def test_audio_endpoint_without_provider_does_not_claim_audio_exists():
     assert result["audio_available"] is False
     assert result["audio_data"] is None
     assert result["audio_reason"]
-    assert "₹29,400" in result["transcript"]
+    assert "₹98,000" in result["transcript"]
+    assert "₹0" in result["transcript"]
 
     del _CASES[case_id]
 
@@ -103,7 +106,8 @@ def test_injected_mock_tts_provider_returns_audio_payload_and_metadata():
     decoded = base64.b64decode(result["audio_data"])
     assert decoded.startswith(b"RIFF") and decoded[8:12] == b"WAVE"
     assert result["transcript"] == provider.transcript
-    assert "₹29,400" in result["transcript"]
+    assert "₹98,000" in result["transcript"]
+    assert "₹0" in result["transcript"]
 
 
 def test_insurer_pre_auth_pdf_contains_required_draft_details_and_headers():
