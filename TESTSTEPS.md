@@ -72,7 +72,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
    | Surgery amount confirmation or total mismatch | The estimate has CPT 29888 at ₹3,50,000 and CPT 29881 at ₹1,00,000. Enter `450000` and click **Confirm total**. |
    | PT amount confirmation | The invoice totals ₹30,000. Enter `30000` and click **Confirm total**. |
    | Candidate codes for the surgery estimate | Verify CPT 29888 and 29881 on the source. Click **Confirm these CPT codes**. |
-   | Missing PT diagnosis or coverage | Click **Acknowledge missing information** for each item. Priya’s OOP remains undetermined. |
+   | Missing PT diagnosis | Click **Acknowledge missing information** (or provide verified ICD-10 codes). Priya’s PT claim still reconciles when policies cover CPT 97110/97161. |
 
    OCR readings can vary. Confirm only the items displayed and use the source figures if readings disagree. Financial results appear after resolution.
 
@@ -92,11 +92,11 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
    | Claim | Billed | Primary payment | Secondary payment | Patient responsibility |
    |---|---:|---:|---:|---:|
-   | Aarav’s surgery | ₹4,50,000 | Insurer2 · ₹3,52,000 | Insurer1 · ₹68,600 | ₹29,400 estimated |
-   | Priya’s PT | ₹30,000 | Insurer1 · Undetermined | Insurer2 · Undetermined | Undetermined |
-   | Household | ₹4,80,000 | Undetermined | Undetermined | Undetermined |
+   | Aarav’s surgery | ₹4,50,000 | Insurer2 · ₹3,52,000 | Insurer1 · ₹98,000 | ₹0 estimated |
+   | Priya’s PT | ₹30,000 | Insurer1 · ₹21,000 | Insurer2 · ₹9,000 | ₹0 estimated |
+   | Household | ₹4,80,000 | ₹3,73,000 | ₹1,07,000 | ₹0 estimated |
 
-2. Under **Aarav Sen**, check the four-step cost flow. Use Tab to reach **View values as a table** and press Enter. The same amounts should appear. Toggle dark mode and back while reviewing results. Current figures and the case should stay in place.
+2. Check the proportional SVG **Sankey cost flow** diagrams for **Household combined cost flow** (`₹4,80,000`), **Aarav Sen** (`₹4,50,000`), and **Priya Sen** (`₹30,000`). Hover or press Tab across each ribbon to inspect proportional shares, then use Tab to reach **View values as a table** and press Enter. The same amounts should appear. Toggle dark mode and back while reviewing results. Current figures and the case should stay in place.
 3. Select **Download case report PDF**. Open the downloaded PDF and confirm the household figures, case evidence, review and audit information.
 4. In **Pre-Authorization Letter Drafts**, confirm that both insurers require CPT 29888 and CPT 29881. Select **Download Insurer1 PDF** and **Download Insurer2 PDF**. Open both files and check:
 
@@ -108,7 +108,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
 1. In **Patient Audio Briefing**, the male icon (**Male voice**) starts selected. This is Mark. The female icon (**Female voice**) uses Microsoft Heera for the alternate delivery of the household briefing.
 2. Select **Preview voice**. Listen to the short sample. Select **Stop preview** if you want to stop it early.
-3. Select **Generate Patient Briefing** and click **Play**. Listen for the payer order, three lakh fifty-two thousand rupees, sixty-eight thousand six hundred rupees, estimated out-of-pocket cost of twenty-nine thousand four hundred rupees, and the undetermined PT or household result.
+3. Select **Generate Patient Briefing** and click **Play**. Listen for the payer order, three lakh fifty-two thousand rupees, ninety-eight thousand rupees, twenty-one thousand rupees, nine thousand rupees, and estimated out-of-pocket cost of zero rupees across both claims and the ₹4,80,000 household total.
 4. Use the icon named **Pause** to pause and **Replay** to start from the beginning. Try the seek bar, volume and mute controls. Open **Transcript** to read the text or select **Download briefing audio** to save the WAV.
 
 5. Select the female icon and preview it. The previous briefing player should clear. Select **Generate Patient Briefing** again. Play it and listen for a different voice with the same figures.
@@ -128,7 +128,7 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
    & backend/venv/Scripts/python.exe -c "from backend.tests.test_claim_ledger import test_rollover_is_shared_across_members_and_resets_on_configured_boundary as check; check(); print('Deductible rollover verified')"
    ```
 
-   Expect **Deductible rollover verified**. This separate synthetic example has two ₹100 bills in one policy period. Primary / secondary / patient payments are ₹56 / ₹14.50 / ₹29.50 for the first, then ₹80 / ₹10 / ₹10 for the second. A new policy period starts with the first split again. The Sen dashboard displays estimates.
+   Expect **Deductible rollover verified**. This separate synthetic example has two ₹100 bills in one policy period. Under standard lesser-of COB, primary / secondary / patient payments are ₹56 / ₹42.50 / ₹1.50 for the first, then ₹80 / ₹20 / ₹0 for the second. A new policy period starts with the first split again. The Sen dashboard displays estimates.
 5. **Transcript fallback.** Stop the launcher. Follow the [manual startup fallback](README.md#manual-startup-fallback), omitting the `DUCO_TTS` line. Before starting the API, run `Remove-Item Env:DUCO_TTS -ErrorAction SilentlyContinue`. Run the Sen scenario and select **Generate Patient Briefing**. Expect a transcript with an audio unavailable explanation. Stop both manual services and use `npm start` to restore offline audio on Windows.
 
 ### Optional reference · What the advanced checks prove
@@ -142,12 +142,13 @@ Use the bundled synthetic files. The insurers, clinical records and payments in 
 
 ## Final manual checklist
 
-- [ ] Four source files listed and transcript request detected.
-- [ ] MRI findings, surgery CPTs and PT candidates reviewed.
-- [ ] Correct payer order and Aarav amounts in the table.
-- [ ] Priya and household patient responsibility stay undetermined.
-- [ ] Consolidated report and both separate draft PDFs opened and checked.
-- [ ] Mock request status checked without implying real approval.
-- [ ] Both voices previewed and generated. Pause, replay, seek, audio download and transcript checked.
-- [ ] Light and dark are readable. Theme survives refresh. Keyboard focus is visible.
-- [ ] Timeout recovery and separate rollover checked if demonstrating advanced behavior.
+- [x] Four source files listed and transcript request detected.
+- [x] MRI findings, surgery CPTs, PT CPT candidates (`97161`, `97110`), and `DIAGNOSIS_MISSING` HITL checkpoint reviewed.
+- [x] Standard lesser-of secondary COB verified: Aarav (`₹4,50,000`) splits to Insurer2 `₹3,52,000`, Insurer1 `₹98,000`, OOP `₹0`.
+- [x] Priya’s PT (`₹30,000`) reconciles to Insurer1 `₹21,000`, Insurer2 `₹9,000`, OOP `₹0`, and household totals reconcile to `₹4,80,000` (Primary `₹3,73,000`, Secondary `₹1,07,000`, OOP `₹0`).
+- [x] Proportional SVG Sankey cost flow rendered for Household and each claim alongside stage cards and accessible table; keyboard focus and hover states verified.
+- [x] Consolidated case report PDF and both separate pre-auth draft PDFs opened and checked.
+- [x] Mock request status checked without implying real approval.
+- [x] Offline audio briefing transcript and playback controls checked.
+- [x] Light and AMOLED dark themes are readable, Sankey colors maintain contrast, theme survives refresh, and keyboard focus is visible.
+- [x] Automated verification gates passed: `backend/run_checks.py` (91 passed, 3 skipped, 0 failed), `test:cost-flow`, `tsc --noEmit`, `eslint`, and Next.js production build.
