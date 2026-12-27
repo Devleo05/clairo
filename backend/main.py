@@ -29,11 +29,19 @@ elif speech_mode == "azure":
     )
     app.state.tts_fallback = WindowsSpeechProvider()
 
+cors_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv(
+        "DUCO_DASHBOARD_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if origin.strip()
+]
+cors_origin_regex = os.getenv("DUCO_DASHBOARD_ORIGIN_REGEX", "").strip() or None
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=os.getenv(
-        "DUCO_DASHBOARD_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-    ).split(","),
+    allow_origins=cors_origins,
+    allow_origin_regex=cors_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

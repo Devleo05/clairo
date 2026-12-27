@@ -1,0 +1,29 @@
+.git
+.gitignore
+.env
+.env.*
+.DS_Store
+.vscode
+.idea
+
+# Frontend is deployed separately on Vercel
+frontend/
+
+# Local virtual environments, caches, and tests
+backend/venv/
+backend/tests/
+**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Docs, scripts, and temporary files
+docs/
+scripts/
+*.md
+*.log
+*.tmp
+uploads/
