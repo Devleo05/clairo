@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: clairo-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: DUCO_DASHBOARD_ORIGINS
+        value: http://localhost:3000
+      - key: DUCO_DASHBOARD_ORIGIN_REGEX
+        value: ""
+      - key: DUCO_LLM_PROVIDER
+        value: "off"
+      - key: DUCO_TTS
+        value: ""

@@ -12,7 +12,9 @@ venv/
 .pytest_cache/
 .mypy_cache/
 
-# Next.js
+# Next.js / Vercel
+.vercel
+frontend/.vercel
 frontend/node_modules/
 frontend/.next/
 frontend/.next-launcher/
